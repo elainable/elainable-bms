@@ -1,14 +1,13 @@
 #include "el_common.h"
 #include "el_linux.h"
+#include "el_input.h"
 #include <stdio.h>
 
 #ifdef EL_DEBUG_LINUX
 
-static void on_key(const el_key_event *event, void *user)
+static void on_key(const struct el_input_data *data, void *_)
 {
-    (void)user;
-
-    printf("%lld key=%d %s\n", event->time_us, event->code, event->pressed ? "down" : "up");
+    printf("%lld key=%d %s\n", data->time_us, data->code, data->pressed ? "down" : "up");
 }
 
 int main()

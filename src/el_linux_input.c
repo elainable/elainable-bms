@@ -1,4 +1,5 @@
 #include "el_linux.h"
+#include "el_input.h"
 #include <poll.h>
 #include <stdlib.h>
 #include <sys/poll.h>
@@ -42,13 +43,13 @@ int el_linux_keyboard_poll(
                 continue;
             }
 
-            el_key_event event;
+            struct el_input_data data;
 
-            event.time_us = (long long)ev.time.tv_sec * 1000000 + ev.time.tv_usec;
-            event.code = ev.code;
-            event.pressed = ev.value;
+            data.time_us = (long long)ev.time.tv_sec * 1000000 + ev.time.tv_usec;
+            data.code = ev.code;
+            data.pressed = ev.value;
 
-            callback(&event, user);
+            callback(&data, user);
         }
     }
 
