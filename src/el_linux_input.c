@@ -5,8 +5,12 @@
 #include <linux/input.h>
 #include <unistd.h>
 
-int el_linux_keyboard_poll(el_input_fds *fds, int timeout_ms,
-                           el_key_callback callback, void *user)
+int el_linux_keyboard_poll(
+    el_input_fds *fds,
+    int timeout_ms,
+    el_key_callback callback,
+    void *user
+)
 {
     struct pollfd *pfds = malloc(fds->len * sizeof(struct pollfd));
 

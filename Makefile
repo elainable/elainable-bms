@@ -14,12 +14,3 @@ run: all
 
 clean:
 	rm -f $(TARGET)
-
-KEYBOARDS = /dev/input/by-id/*-event-kbd
-
-allow:
-	sudo setfacl -m u:$$(id -un):r $(KEYBOARDS)
-
-disallow:
-	sudo setfacl -b $(KEYBOARDS)
-
