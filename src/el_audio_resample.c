@@ -22,19 +22,21 @@ int el_audio_resample(struct el_audio_data *data, int rate)
         return 1;
     }
 
-    for (sf_count_t f = 0; f < frames; f++)
+    int64_t step = ((int64_t)data->rate << 32) / rate;
+    int64_t pos = 0;
+
+    for (sf_count_t f = 0; f < frames; f++, pos += step)
     {
-        int64_t src = (int64_t)f * data->rate;
-        sf_count_t i = src / rate;
+        sf_count_t i = pos >> 32;
         sf_count_t j = i + 1 < data->frames ? i + 1 : i;
-        int64_t t = src % rate;
+        int t = (int)((pos >> 17) & 0x7fff);
+        const int16_t *pa = data->samples + i * ch;
+        const int16_t *pb = data->samples + j * ch;
+        int16_t *po = out + f * ch;
 
         for (int c = 0; c < ch; c++)
         {
-            int a = data->samples[i * ch + c];
-            int b = data->samples[j * ch + c];
-
-            out[f * ch + c] = (int16_t)(a + (b - a) * t / rate);
+            po[c] = (int16_t)(pa[c] + (((pb[c] - pa[c]) * t) >> 15));
         }
     }
 

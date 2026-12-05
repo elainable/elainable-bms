@@ -5,7 +5,8 @@ PKGS = alsa raylib sndfile libpipewire-0.3
 DNF_PKGS = alsa-lib-devel raylib-devel libsndfile-devel wireplumber
 
 BASE_CFLAGS = -Wall -Wextra -Iinclude $(shell pkg-config --cflags $(PKGS))
-CFLAGS = $(BASE_CFLAGS) $(DEFINES)
+USER_CFLAGS = 
+CFLAGS = $(BASE_CFLAGS) $(USER_CFLAGS) $(DEFINES)
 SOURCES = $(wildcard src/*.c)
 TESTS = $(wildcard tests/*.c)
 
@@ -15,7 +16,7 @@ LDLIBS = $(shell pkg-config --libs $(PKGS))
 
 SUDO = $(if $(SUDO_UID),,sudo -E)
 
-.PHONY: all run clean install test-run test-linux-input test-linux-sound-device test-linux-sound-adjust test-atd test-sound test-schedule test-linux-audio test-audio-with-scheduler test-audio-bench test-latency test-bms
+.PHONY: all run clean install test-run test-linux-input test-linux-sound-device test-linux-sound-adjust test-atd test-sound test-schedule test-linux-audio test-audio-with-scheduler test-audio-bench test-latency test-bms test-bms-library test-lib-async test-lib-arr
 all:
 	@printf '%s\n' -xc -std=c99 $(BASE_CFLAGS) > compile_flags.txt
 	@$(CC) $(CFLAGS) $(SOURCES) -o $(TARGET) $(LDLIBS)
@@ -71,6 +72,19 @@ test-bms:
 	$(MAKE) test-run DEFINES="-DEL_DEBUG -DEL_TEST_BMS $(DEFINES)"
 	@trap 'rm -f $(TARGET)' EXIT; ./$(TARGET) "$(FILE)"
 
+
+test-bms-library:
+	$(MAKE) test-run DEFINES="-DEL_DEBUG -DEL_TEST_BMS_LIBRARY $(DEFINES)"
+	@trap 'rm -f $(TARGET)' EXIT; ./$(TARGET) "$(DIR)"
+
+
+test-lib-async:
+	$(MAKE) test-run DEFINES="-DEL_TEST_LIB_ASYNC $(DEFINES)"
+	@trap 'rm -f $(TARGET)' EXIT; ./$(TARGET)
+
+test-lib-arr:
+	$(MAKE) test-run DEFINES="-DEL_TEST_LIB_ARR $(DEFINES)"
+	@trap 'rm -f $(TARGET)' EXIT; ./$(TARGET)
 clean:
 	rm -rf $(BUILD)
 

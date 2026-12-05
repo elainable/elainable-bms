@@ -1,10 +1,10 @@
 // made by Claude
 
 #include "el_game_gui.h"
+#include "el_lib_async.h"
 #include "el_bms.h"
 #include "el_game_judge.h"
 #include <raylib.h>
-#include <stdatomic.h>
 
 #define WIDTH 1280
 #define HEIGHT 720
@@ -15,7 +15,7 @@
 #define NOTE_HEIGHT 12
 #define SCROLL_SPEED 800
 
-static _Atomic int lane_down[EL_GAME_GUI_LANES];
+static el_lib_async_atomic lane_down[EL_GAME_GUI_LANES];
 static RenderTexture2D target;
 static const struct el_bms *chart;
 static int chart_rate;
@@ -60,7 +60,7 @@ static void lanes_draw(void)
         DrawRectangle(x, 0, w, HEIGHT, (Color){ 20, 20, 24, 255 });
         DrawRectangleLines(x, 0, w, HEIGHT, (Color){ 50, 50, 60, 255 });
 
-        if (atomic_load(&lane_down[i]))
+        if (el_lib_async_atomic_get(&lane_down[i]))
         {
             DrawRectangleGradientV(x, JUDGE_Y - 240, w, 240, Fade(c, 0.0f), Fade(c, 0.5f));
             DrawRectangle(x, JUDGE_Y + 8, w, 40, c);
@@ -245,6 +245,51 @@ void el_game_gui_chart(const struct el_bms *bms, int rate)
     chart_first = 0;
 }
 
+static void loading_draw(float progress, const char *title)
+{
+    Vector2 center = { WIDTH / 2.0f, HEIGHT / 2.0f - 30 };
+    float spin = (float)GetTime() * 270.0f;
+    const char *percent = TextFormat("%d%%", (int)(progress * 100 + 0.5f));
+    const char *label = "LOADING";
+
+    DrawRing(center, 70, 82, 0, 360, 96, (Color){ 40, 40, 48, 255 });
+    DrawRing(center, 70, 82, -90, -90 + 360 * progress, 96, SKYBLUE);
+    DrawRing(center, 90, 94, spin, spin + 60, 32, Fade(SKYBLUE, 0.6f));
+
+    DrawText(percent, (int)center.x - MeasureText(percent, 32) / 2, (int)center.y - 16, 32, RAYWHITE);
+    DrawText(label, (int)center.x - MeasureText(label, 20) / 2, (int)center.y + 120, 20, GRAY);
+
+    if (title && title[0])
+    {
+        DrawText(title, (int)center.x - MeasureText(title, 28) / 2, (int)center.y + 150, 28, RAYWHITE);
+    }
+}
+
+int el_game_gui_loading(float progress, const char *title)
+{
+    if (WindowShouldClose())
+    {
+        return 0;
+    }
+
+    if (IsKeyPressed(KEY_F11))
+    {
+        el_game_gui_fullscreen();
+    }
+
+    BeginTextureMode(target);
+    ClearBackground(BLACK);
+    loading_draw(progress, title);
+    EndTextureMode();
+
+    BeginDrawing();
+    ClearBackground(BLACK);
+    target_draw();
+    EndDrawing();
+
+    return 1;
+}
+
 int el_game_gui_frame(int64_t now)
 {
     if (WindowShouldClose())
@@ -277,6 +322,6 @@ void el_game_gui_lane(int lane, int pressed)
 {
     if (lane >= 0 && lane < EL_GAME_GUI_LANES)
     {
-        atomic_store(&lane_down[lane], pressed);
+        el_lib_async_atomic_set(&lane_down[lane], pressed);
     }
 }

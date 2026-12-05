@@ -9,6 +9,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#define MIX_RATE 48000
+#define MIX_CHANNELS 2
+
 static pid_t reserve_pid;
 
 static pid_t reserve_spawn(const char *name)
@@ -93,11 +96,18 @@ int el_linux_sound_alsa_setup(void)
     snprintf(device, sizeof(device), "plug%s", hw);
     snprintf(name, sizeof(name), "Audio%d", snd_card_get_index(card));
 
+    if (el_linux_pipewire_open(MIX_RATE, MIX_CHANNELS))
+    {
+        debug_warn("alsa setup: pipewire mixing unavailable");
+    }
+
+    el_linux_pipewire_default_hold();
     reserve_pid = reserve_spawn(name);
 
     if (reserve_pid <= 0)
     {
         reserve_pid = 0;
+        el_linux_pipewire_close();
         debug_error("alsa setup: fork failed");
         return 1;
     }
@@ -109,6 +119,7 @@ int el_linux_sound_alsa_setup(void)
         return 1;
     }
 
+    el_linux_pipewire_default_moved(1);
     el_linux_sound_device_set(device);
     debug_info("alsa setup: %s reserved (%s)", device, name);
 
@@ -122,14 +133,17 @@ int el_linux_sound_alsa_active(void)
 
 void el_linux_sound_alsa_release(void)
 {
-    if (reserve_pid <= 0)
+    if (reserve_pid > 0)
     {
-        return;
+        el_linux_pipewire_default_hold();
+
+        kill(reserve_pid, SIGTERM);
+        waitpid(reserve_pid, NULL, 0);
+        reserve_pid = 0;
+
+        el_linux_pipewire_default_moved(0);
+        debug_info("alsa setup: released");
     }
 
-    kill(reserve_pid, SIGTERM);
-    waitpid(reserve_pid, NULL, 0);
-    reserve_pid = 0;
-
-    debug_info("alsa setup: released");
+    el_linux_pipewire_close();
 }

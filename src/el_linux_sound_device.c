@@ -60,7 +60,7 @@ int el_linux_sound_devices_init(el_linux_sound_devices *out)
         "default",
         "System default (shared)"
     };
-    el_vec_push(out, def);
+    el_lib_vec_push(out, def);
 
     while (snd_card_next(&card_id) == 0 && card_id >= 0)
     {
@@ -114,7 +114,7 @@ int el_linux_sound_devices_init(el_linux_sound_devices *out)
 
             debug_info("loaded sound device: %s", d.name);
 
-            el_vec_push(out, d);
+            el_lib_vec_push(out, d);
         }
 
         snd_ctl_close(ctl);

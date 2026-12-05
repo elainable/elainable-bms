@@ -55,3 +55,18 @@ If:
   PathMatch: tests/el_test_bms\.c
 CompileFlags:
   Add: [-DEL_TEST_BMS]
+---
+If:
+  PathMatch: tests/el_test_bms_library\.c
+CompileFlags:
+  Add: [-DEL_TEST_BMS_LIBRARY]
+---
+If:
+  PathMatch: tests/el_test_lib_async\.c
+CompileFlags:
+  Add: [-DEL_TEST_LIB_ASYNC]
+---
+If:
+  PathMatch: tests/el_test_lib_arr\.c
+CompileFlags:
+  Add: [-DEL_TEST_LIB_ARR]

@@ -8,6 +8,9 @@
 struct el_bms;
 
 int     el_game_play_init(const char *path, int rate);
+int     el_game_play_load_start(const char *path, int rate);
+int     el_game_play_load_done(void);
+int     el_game_play_load_wait(void);
 void    el_game_play_free(void);
 void    el_game_play_start(int64_t delay);
 void    el_game_play_offset(int ms);

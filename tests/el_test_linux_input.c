@@ -1,6 +1,6 @@
 #ifdef EL_TEST_LINUX_INPUT
 
-#include "el_common.h"
+#include "el_lib_vec.h"
 #include "el_linux.h"
 #include "el_input.h"
 #include <stdio.h>
@@ -10,16 +10,17 @@ static void on_key(const struct el_input_data *data, void *_)
     printf("%lld key=%d %s\n", data->time_us, data->code, data->pressed ? "down" : "up");
 }
 
-int main()
+int main(void)
 {
     printf("ELAINABLE BMS DEBUG LINUX\n");
 
     el_input_fds keyboards = {0};
     el_linux_input_keyboard_get(&keyboards);
-    el_vec_debug(&keyboards, "%d");
+    el_lib_vec_debug(&keyboards, "%d");
 
     int err = el_linux_root_drop();
-    if (err) {
+    if (err)
+    {
         printf("failed root drop %d", err);
     }
 

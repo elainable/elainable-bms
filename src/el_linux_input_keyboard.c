@@ -1,4 +1,4 @@
-#include "el_common.h"
+#include "el_lib_vec.h"
 #include "el_linux.h"
 #include "el_debug.h"
 #include <stddef.h>
@@ -44,12 +44,12 @@ int el_linux_input_keyboard_get(el_input_fds *out)
 
     while (fds.len)
     {
-        int fd = el_vec_pop(&fds);
+        int fd = el_lib_vec_pop(&fds);
 
         if (is_keyboard(fd))
         {
             debug_info("keyboard fd %d", fd);
-            el_vec_push(out, fd);
+            el_lib_vec_push(out, fd);
         }
         else
         {
@@ -57,7 +57,7 @@ int el_linux_input_keyboard_get(el_input_fds *out)
         }
     }
 
-    el_vec_free(&fds);
+    el_lib_vec_free(&fds);
 
     return 0;
 }

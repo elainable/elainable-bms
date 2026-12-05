@@ -9,14 +9,14 @@
 #include <string.h>
 #include <strings.h>
 
-static int header_is(const char *line, const char *name)
+int el_bms_header_is(const char *line, const char *name)
 {
     size_t n = strlen(name);
 
     return !strncasecmp(line, name, n) && (line[n] == ' ' || line[n] == '\t');
 }
 
-static const char *header_value(const char *line)
+const char *el_bms_header_value(const char *line)
 {
     while (*line && *line != ' ' && *line != '\t')
     {
@@ -31,7 +31,7 @@ static const char *header_value(const char *line)
     return line;
 }
 
-static int is_channel(const char *line)
+int el_bms_is_channel(const char *line)
 {
     for (int i = 1; i <= 5; i++)
     {
@@ -48,7 +48,7 @@ static void event_push(struct el_bms_parser *p, int measure, double pos, int kin
 {
     struct el_bms_event e = { measure, pos, kind, channel, value };
 
-    el_vec_push(&p->events, e);
+    el_lib_vec_push(&p->events, e);
 }
 
 static void channel_parse(struct el_bms_parser *p, const char *line)
@@ -97,21 +97,21 @@ static void channel_parse(struct el_bms_parser *p, const char *line)
 static void header_parse(struct el_bms_parser *p, const char *line)
 {
     struct el_bms *bms = p->bms;
-    const char *value = header_value(line);
+    const char *value = el_bms_header_value(line);
 
-    if (header_is(line, "#TITLE"))
+    if (el_bms_header_is(line, "#TITLE"))
     {
         snprintf(bms->title, sizeof(bms->title), "%s", value);
     }
-    else if (header_is(line, "#ARTIST"))
+    else if (el_bms_header_is(line, "#ARTIST"))
     {
         snprintf(bms->artist, sizeof(bms->artist), "%s", value);
     }
-    else if (header_is(line, "#BPM"))
+    else if (el_bms_header_is(line, "#BPM"))
     {
         bms->bpm = atof(value);
     }
-    else if (header_is(line, "#LNOBJ"))
+    else if (el_bms_header_is(line, "#LNOBJ"))
     {
         p->lnobj = el_bms_id36(value);
     }
@@ -134,9 +134,19 @@ static void header_parse(struct el_bms_parser *p, const char *line)
 
 void el_bms_parse_line(struct el_bms_parser *p, char *line)
 {
-    if (header_is(line, "#IF"))
+    if (el_bms_is_channel(line))
     {
-        p->skip = atoi(header_value(line)) != 1;
+        if (!p->skip)
+        {
+            channel_parse(p, line);
+        }
+
+        return;
+    }
+
+    if (el_bms_header_is(line, "#IF"))
+    {
+        p->skip = atoi(el_bms_header_value(line)) != 1;
         return;
     }
 
@@ -146,16 +156,7 @@ void el_bms_parse_line(struct el_bms_parser *p, char *line)
         return;
     }
 
-    if (p->skip)
-    {
-        return;
-    }
-
-    if (is_channel(line))
-    {
-        channel_parse(p, line);
-    }
-    else
+    if (!p->skip)
     {
         header_parse(p, line);
     }

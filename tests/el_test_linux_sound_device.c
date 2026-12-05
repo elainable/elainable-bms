@@ -34,7 +34,7 @@ int main(void)
 
     printf("selected: %s\n", el_linux_sound_device_get());
 
-    el_vec_free(&devices);
+    el_lib_vec_free(&devices);
 
     return 0;
 }

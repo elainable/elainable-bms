@@ -12,5 +12,6 @@ struct el_game_sound {
 
 int     el_game_sound_init(struct el_game_sound *out, const struct el_bms *bms, const char *bms_path, int rate);
 void    el_game_sound_free(struct el_game_sound *sound);
+float   el_game_sound_progress(void);
 
 #endif

@@ -1,5 +1,5 @@
 #include "el_atd.h"
-#include "el_common.h"
+#include "el_lib_math.h"
 #include "el_debug.h"
 #include <stdlib.h>
 
@@ -34,7 +34,7 @@ static sf_count_t atd_quant(SNDFILE *sf, const SF_INFO *info, int16_t *out)
         {
             float v = buf[i] * 32767.0f;
 
-            out[total * info->channels + i] = (int16_t)el_math_clemp(v, -32768.0f, 32767.0f);
+            out[total * info->channels + i] = (int16_t)el_lib_math_clamp(v, -32768.0f, 32767.0f);
         }
 
         total += got;

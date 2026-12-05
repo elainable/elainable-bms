@@ -1,15 +1,15 @@
 #define _DEFAULT_SOURCE
 
 #include "el_linux.h"
+#include "el_lib_async.h"
 #include "el_linux_pipewire_node.h"
 #include "el_debug.h"
-#include <stdatomic.h>
+#include "el_lib_arr.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <spa/param/props.h>
-#include <spa/param/audio/raw.h>
 #include <spa/pod/pod.h>
 
 #define PORT_MAX 512
@@ -47,7 +47,7 @@ static uint32_t capture_node = SPA_ID_INVALID;
 
 static struct pw_proxy *sink_proxy;
 static struct spa_hook sink_listener;
-static _Atomic int gain = GAIN_ONE;
+static el_lib_async_atomic gain = GAIN_ONE;
 
 static uint32_t prop_id(const struct spa_dict *props, const char *key)
 {
@@ -149,10 +149,7 @@ static float prop_volume(const struct spa_pod *value)
     uint32_t n = SPA_POD_ARRAY_N_VALUES(arr);
     float sum = 0;
 
-    for (uint32_t i = 0; i < n; i++)
-    {
-        sum += volumes[i];
-    }
+    el_lib_arr_sum(volumes, n, sum);
 
     return n ? sum / n : -1;
 }
@@ -193,11 +190,11 @@ static void on_sink_param(void *data, int seq, uint32_t id, uint32_t index, uint
 
     if (mute)
     {
-        atomic_store(&gain, 0);
+        el_lib_async_atomic_set(&gain, 0);
     }
     else if (volume >= 0)
     {
-        atomic_store(&gain, (int)(volume * GAIN_ONE + 0.5f));
+        el_lib_async_atomic_set(&gain, (int)(volume * GAIN_ONE + 0.5f));
     }
 
     debug_info("pipewire: volume %.3f mute %d", volume, mute);
@@ -351,7 +348,7 @@ void el_linux_pipewire_link_init(struct pw_core *core)
 
 int el_linux_pipewire_gain(void)
 {
-    return atomic_load(&gain);
+    return el_lib_async_atomic_get(&gain);
 }
 
 void el_linux_pipewire_link_free(void)
@@ -362,7 +359,7 @@ void el_linux_pipewire_link_free(void)
         sink_proxy = NULL;
     }
 
-    atomic_store(&gain, GAIN_ONE);
+    el_lib_async_atomic_set(&gain, GAIN_ONE);
 
     if (registry)
     {

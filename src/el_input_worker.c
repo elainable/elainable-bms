@@ -1,27 +1,30 @@
 #include "el_input.h"
-#include <pthread.h>
-#include <stdatomic.h>
+#include "el_lib_async.h"
 
-static pthread_t input_pthread;
-static _Atomic int running;
+static struct el_lib_async task;
+static el_lib_async_atomic running;
 
 void el_input_worker_init(el_input_worker worker, void *args)
 {
-    atomic_store(&running, 1);
-    pthread_create(&input_pthread, NULL, worker, args);
+    el_lib_async_atomic_set(&running, 1);
+
+    if (el_lib_async_start(&task, worker, args))
+    {
+        el_lib_async_atomic_set(&running, 0);
+    }
 }
 
 void el_input_worker_free(void)
 {
-    if (!atomic_exchange(&running, 0))
+    if (!el_lib_async_atomic_swap(&running, 0))
     {
         return;
     }
 
-    pthread_join(input_pthread, NULL);
+    el_lib_async_wait(&task);
 }
 
 int el_input_worker_running(void)
 {
-    return atomic_load(&running);
+    return el_lib_async_atomic_get(&running);
 }

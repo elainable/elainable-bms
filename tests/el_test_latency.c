@@ -3,7 +3,7 @@
 #define _DEFAULT_SOURCE
 
 #include "el_audio.h"
-#include "el_common.h"
+#include "el_lib_vec.h"
 #include "el_linux.h"
 #include "el_sound.h"
 #include <signal.h>
@@ -214,7 +214,7 @@ int main(int argc, char **argv)
 
     el_audio_scheduler_free();
     el_linux_sound_alsa_release();
-    el_vec_free(&keyboards);
+    el_lib_vec_free(&keyboards);
 
     if (!l.hits)
     {

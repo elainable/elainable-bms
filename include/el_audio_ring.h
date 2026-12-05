@@ -1,14 +1,14 @@
 #ifndef EL_AUDIO_RING_H
 #define EL_AUDIO_RING_H
 
-#include <stdatomic.h>
+#include "el_lib_async.h"
 
 #define EL_AUDIO_RING_SIZE 16384
 
 struct el_audio_ring {
-    float                   data[EL_AUDIO_RING_SIZE];
-    _Atomic unsigned long   head;
-    _Atomic unsigned long   tail;
+    float                       data[EL_AUDIO_RING_SIZE];
+    el_lib_async_atomic_size    head;
+    el_lib_async_atomic_size    tail;
 };
 
 void            el_audio_ring_write(struct el_audio_ring *r, const float *in, unsigned long n);

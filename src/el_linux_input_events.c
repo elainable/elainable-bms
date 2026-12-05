@@ -1,5 +1,5 @@
 #include "el_linux.h"
-#include "el_common.h"
+#include "el_lib_vec.h"
 #include "el_debug.h"
 
 #include <errno.h>
@@ -8,7 +8,6 @@
 #include <stddef.h>
 #include <string.h>
 #include <stdio.h>
-#include <unistd.h>
 
 #define LINUX_DEV_INPUT "/dev/input"
 
@@ -40,7 +39,7 @@ int el_linux_input_events_get(el_input_fds *out)
             continue;
         }
 
-        el_vec_push(out, fd);
+        el_lib_vec_push(out, fd);
     }
 
     closedir(dev_input);

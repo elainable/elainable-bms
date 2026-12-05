@@ -14,6 +14,7 @@ void    el_game_gui_free(void);
 void    el_game_gui_fullscreen(void);
 void    el_game_gui_chart(const struct el_bms *bms, int rate);
 int     el_game_gui_frame(int64_t now);
+int     el_game_gui_loading(float progress, const char *title);
 void    el_game_gui_lane(int lane, int pressed);
 
 #endif

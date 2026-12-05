@@ -5,7 +5,7 @@
 #include "el_bms.h"
 #include "el_game_judge.h"
 #include "el_game_sound.h"
-#include <stdatomic.h>
+#include "el_lib_async.h"
 #include <stdlib.h>
 #include <sys/time.h>
 
@@ -20,7 +20,11 @@ static size_t bgm_next;
 static int64_t start;
 static int64_t f0;
 static long long t0;
-static _Atomic int started;
+static el_lib_async_atomic started;
+
+static struct el_lib_async load_task;
+static const char *load_path;
+static int load_rate;
 
 static long long now_us(void)
 {
@@ -84,9 +88,34 @@ int el_game_play_init(const char *path, int rate)
     return 0;
 }
 
+static int load_run(void *arg)
+{
+    (void)arg;
+
+    return el_game_play_init(load_path, load_rate);
+}
+
+int el_game_play_load_start(const char *path, int rate)
+{
+    load_path = path;
+    load_rate = rate;
+
+    return el_lib_async_start(&load_task, load_run, NULL);
+}
+
+int el_game_play_load_done(void)
+{
+    return el_lib_async_done(&load_task);
+}
+
+int el_game_play_load_wait(void)
+{
+    return el_lib_async_wait(&load_task);
+}
+
 void el_game_play_free(void)
 {
-    atomic_store(&started, 0);
+    el_lib_async_atomic_set(&started, 0);
     el_game_judge_free();
     el_game_sound_free(&sound);
     el_bms_free(&bms);
@@ -103,12 +132,12 @@ void el_game_play_start(int64_t delay)
     f0 = el_audio_schedule_now() - delay;
     start = f0 + (int64_t)play_rate * LEAD_SEC;
     bgm_next = 0;
-    atomic_store(&started, 1);
+    el_lib_async_atomic_set(&started, 1);
 }
 
 void el_game_play_key(int lane, int pressed, long long time_us)
 {
-    if (!atomic_load(&started) || lane < 0)
+    if (!el_lib_async_atomic_get(&started) || lane < 0)
     {
         return;
     }

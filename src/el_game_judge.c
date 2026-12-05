@@ -1,8 +1,8 @@
 // made by Claude
 
 #include "el_game_judge.h"
+#include "el_lib_async.h"
 #include "el_bms.h"
-#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -25,7 +25,7 @@ static size_t first;
 static struct el_game_judge_score score;
 static long hold[LANES];
 
-static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static struct el_lib_async_mutex lock = EL_LIB_ASYNC_MUTEX_INIT;
 static struct press presses[PRESS_MAX];
 static int press_count;
 
@@ -162,25 +162,25 @@ void el_game_judge_free(void)
 
 void el_game_judge_key(int lane, int pressed, int64_t frame)
 {
-    pthread_mutex_lock(&lock);
+    el_lib_async_mutex_lock(&lock);
 
     if (press_count < PRESS_MAX)
     {
         presses[press_count++] = (struct press){ lane, pressed, frame };
     }
 
-    pthread_mutex_unlock(&lock);
+    el_lib_async_mutex_unlock(&lock);
 }
 
 void el_game_judge_update(int64_t now)
 {
     struct press local[PRESS_MAX];
 
-    pthread_mutex_lock(&lock);
+    el_lib_async_mutex_lock(&lock);
     int count = press_count;
     memcpy(local, presses, count * sizeof(*local));
     press_count = 0;
-    pthread_mutex_unlock(&lock);
+    el_lib_async_mutex_unlock(&lock);
 
     for (int i = 0; i < count; i++)
     {

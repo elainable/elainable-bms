@@ -1,7 +1,6 @@
 // made by Claude
 
 #include "el_bms_parser.h"
-#include <ctype.h>
 #include <stdlib.h>
 
 int el_bms_id36(const char *s)
@@ -10,7 +9,7 @@ int el_bms_id36(const char *s)
 
     for (int i = 0; i < 2; i++)
     {
-        int c = toupper((unsigned char)s[i]);
+        int c = (unsigned char)s[i];
 
         if (c >= '0' && c <= '9')
         {
@@ -19,6 +18,10 @@ int el_bms_id36(const char *s)
         else if (c >= 'A' && c <= 'Z')
         {
             v = v * 36 + c - 'A' + 10;
+        }
+        else if (c >= 'a' && c <= 'z')
+        {
+            v = v * 36 + c - 'a' + 10;
         }
         else
         {

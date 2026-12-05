@@ -2,16 +2,12 @@
 
 #include "el_bms_parser.h"
 #include <stdlib.h>
+#include <string.h>
 
 static int event_cmp(const void *a, const void *b)
 {
     const struct el_bms_event *x = a;
     const struct el_bms_event *y = b;
-
-    if (x->measure != y->measure)
-    {
-        return x->measure - y->measure;
-    }
 
     if (x->pos != y->pos)
     {
@@ -45,7 +41,58 @@ static void note_add(struct el_bms_parser *p, struct el_bms_note note, int chann
     }
 
     last[lane] = channel > 50 ? -1 : (long)bms->notes.len;
-    el_vec_push(&bms->notes, note);
+    el_lib_vec_push(&bms->notes, note);
+}
+
+static void events_sort(el_bms_events *events)
+{
+    static size_t start[EL_BMS_MEASURE_MAX + 1];
+    static size_t fill[EL_BMS_MEASURE_MAX];
+    size_t len = events->len;
+
+    if (len < 2)
+    {
+        return;
+    }
+
+    struct el_bms_event *sorted = malloc(len * sizeof(*sorted));
+
+    if (!sorted)
+    {
+        return;
+    }
+
+    memset(start, 0, sizeof(start));
+
+    for (size_t i = 0; i < len; i++)
+    {
+        start[events->ptr[i].measure + 1]++;
+    }
+
+    for (int m = 0; m < EL_BMS_MEASURE_MAX; m++)
+    {
+        start[m + 1] += start[m];
+        fill[m] = start[m];
+    }
+
+    for (size_t i = 0; i < len; i++)
+    {
+        sorted[fill[events->ptr[i].measure]++] = events->ptr[i];
+    }
+
+    for (int m = 0; m < EL_BMS_MEASURE_MAX; m++)
+    {
+        size_t n = start[m + 1] - start[m];
+
+        if (n > 1)
+        {
+            qsort(sorted + start[m], n, sizeof(*sorted), event_cmp);
+        }
+    }
+
+    free(events->ptr);
+    events->ptr = sorted;
+    events->cap = len;
 }
 
 void el_bms_timing(struct el_bms_parser *p, int rate)
@@ -63,7 +110,7 @@ void el_bms_timing(struct el_bms_parser *p, int rate)
         beat += 4 * p->length[m];
     }
 
-    qsort(p->events.ptr, p->events.len, sizeof(*p->events.ptr), event_cmp);
+    events_sort(&p->events);
 
     double bpm = bms->bpm;
     double last_beat = 0;
@@ -99,7 +146,7 @@ void el_bms_timing(struct el_bms_parser *p, int rate)
 
         if (e->channel == 1)
         {
-            el_vec_push(&bms->bgm, note);
+            el_lib_vec_push(&bms->bgm, note);
         }
         else
         {

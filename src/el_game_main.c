@@ -1,3 +1,5 @@
+#define _DEFAULT_SOURCE
+
 
 #include "el_debug.h"
 #include "el_input.h"
@@ -7,6 +9,7 @@
 #include "el_game_gui.h"
 #include "el_game_keymap.h"
 #include "el_game_play.h"
+#include "el_game_sound.h"
 #include "el_sound.h"
 #include <signal.h>
 #include <stdio.h>
@@ -107,12 +110,43 @@ int game_main(int argc, char **argv)
     el_input_event_register(on_key);
     el_input_worker_init(el_linux_input_worker, &fds);
 
-    if (el_game_play_init(file, RATE))
+    struct el_bms_header header;
+    if (el_bms_header_read(file, &header))
     {
+        header.title[0] = '\0';
+    }
+
+    el_game_gui_init();
+
+    if (fullscreen)
+    {
+        el_game_gui_fullscreen();
+    }
+
+    int failed = el_game_play_load_start(file, RATE);
+
+    while (!failed && !stop && !el_game_play_load_done())
+    {
+        if (!el_game_gui_loading(el_game_sound_progress(), header.title))
+        {
+            stop = 1;
+        }
+    }
+
+    failed = failed || el_game_play_load_wait();
+
+    if (failed || stop)
+    {
+        if (!failed)
+        {
+            el_game_play_free();
+        }
+
+        el_game_gui_free();
         el_input_worker_free();
         el_linux_input_fds_free(&fds);
-        el_vec_free(&fds);
-        return 1;
+        el_lib_vec_free(&fds);
+        return failed;
     }
 
     el_game_play_offset(offset_ms);
@@ -121,9 +155,10 @@ int game_main(int argc, char **argv)
     {
         debug_error("failed alsa setup");
         el_game_play_free();
+        el_game_gui_free();
         el_input_worker_free();
         el_linux_input_fds_free(&fds);
-        el_vec_free(&fds);
+        el_lib_vec_free(&fds);
         return 1;
     }
 
@@ -134,17 +169,11 @@ int game_main(int argc, char **argv)
         el_audio_scheduler_free();
         el_linux_sound_alsa_release();
         el_game_play_free();
+        el_game_gui_free();
         el_input_worker_free();
         el_linux_input_fds_free(&fds);
-        el_vec_free(&fds);
+        el_lib_vec_free(&fds);
         return 1;
-    }
-
-    el_game_gui_init();
-
-    if (fullscreen)
-    {
-        el_game_gui_fullscreen();
     }
 
     el_game_gui_chart(el_game_play_chart(), RATE);
@@ -161,7 +190,7 @@ int game_main(int argc, char **argv)
     el_game_play_free();
     el_input_worker_free();
     el_linux_input_fds_free(&fds);
-    el_vec_free(&fds);
+    el_lib_vec_free(&fds);
 
     return 0;
 }

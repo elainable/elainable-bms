@@ -9,7 +9,7 @@ struct el_input_data {
 
 typedef void (*el_input_event_callback)(const struct el_input_data *input_data, void *user);
 
-typedef void *(*el_input_worker)(void*);
+typedef int (*el_input_worker)(void *args);
 
 void el_input_worker_init(el_input_worker worker, void *args);
 void el_input_worker_free(void);

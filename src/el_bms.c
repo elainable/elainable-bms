@@ -6,12 +6,62 @@
 #include <stdlib.h>
 #include <string.h>
 
-int el_bms_init(const char *path, int rate, struct el_bms *out)
+char *el_bms_file_read(const char *path)
 {
-    FILE *f = fopen(path, "r");
-    char line[4096];
+    FILE *f = fopen(path, "rb");
 
     if (!f)
+    {
+        return NULL;
+    }
+
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+
+    char *text = size >= 0 ? malloc((size_t)size + 1) : NULL;
+
+    if (text)
+    {
+        text[fread(text, 1, (size_t)size, f)] = '\0';
+    }
+
+    fclose(f);
+
+    return text;
+}
+
+char *el_bms_line_next(char **cursor)
+{
+    char *line = *cursor;
+    char *end = strchr(line, '\n');
+
+    *cursor = end ? end + 1 : NULL;
+
+    if (end)
+    {
+        *end = '\0';
+    }
+
+    size_t len = strlen(line);
+    if (len && line[len - 1] == '\r')
+    {
+        line[len - 1] = '\0';
+    }
+
+    while (*line == ' ' || *line == '\t')
+    {
+        line++;
+    }
+
+    return line;
+}
+
+int el_bms_init(const char *path, int rate, struct el_bms *out)
+{
+    char *text = el_bms_file_read(path);
+
+    if (!text)
     {
         debug_error("bms: open %s failed", path);
         return 1;
@@ -28,9 +78,9 @@ int el_bms_init(const char *path, int rate, struct el_bms *out)
         p->length[m] = 1;
     }
 
-    while (fgets(line, sizeof(line), f))
+    for (char *cursor = text; cursor;)
     {
-        line[strcspn(line, "\r\n")] = '\0';
+        char *line = el_bms_line_next(&cursor);
 
         if (line[0] == '#')
         {
@@ -38,11 +88,11 @@ int el_bms_init(const char *path, int rate, struct el_bms *out)
         }
     }
 
-    fclose(f);
+    free(text);
 
     el_bms_timing(p, rate);
 
-    el_vec_free(&p->events);
+    el_lib_vec_free(&p->events);
     free(p);
 
     return 0;
@@ -56,6 +106,6 @@ void el_bms_free(struct el_bms *bms)
         bms->wav[i] = NULL;
     }
 
-    el_vec_free(&bms->notes);
-    el_vec_free(&bms->bgm);
+    el_lib_vec_free(&bms->notes);
+    el_lib_vec_free(&bms->bgm);
 }

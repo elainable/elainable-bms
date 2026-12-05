@@ -1,5 +1,5 @@
 #include "el_audio.h"
-#include "el_common.h"
+#include "el_lib_math.h"
 
 void el_audio_mix_voice(struct el_audio_voice *v, int64_t now, int32_t *mix, unsigned long period, unsigned int channels)
 {
@@ -33,7 +33,7 @@ void el_audio_mix_clamp(const int32_t *mix, int16_t *out, unsigned long n)
 {
     for (unsigned long i = 0; i < n; i++)
     {
-        out[i] = (int16_t)el_math_clemp(mix[i], -32768, 32767);
+        out[i] = (int16_t)el_lib_math_clamp(mix[i], -32768, 32767);
     }
 }
 
@@ -48,6 +48,6 @@ void el_audio_mix_gain(int16_t *out, unsigned long n, int gain)
     {
         int64_t v = (int64_t)out[i] * gain >> 16;
 
-        out[i] = (int16_t)el_math_clemp(v, -32768, 32767);
+        out[i] = (int16_t)el_lib_math_clamp(v, -32768, 32767);
     }
 }

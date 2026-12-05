@@ -1,12 +1,7 @@
-#define _DEFAULT_SOURCE
-
 #include "el_linux.h"
 #include "el_linux_pipewire_node.h"
-#include <unistd.h>
 
-static struct pw_thread_loop *loop;
-static struct pw_context *context;
-static struct pw_core *core;
+static struct el_linux_pipewire_ctx ctx;
 static struct pw_proxy *sink;
 
 static void sink_create(void)
@@ -22,56 +17,44 @@ static void sink_create(void)
         "monitor.channel-volumes", "true",
         NULL);
 
-    sink = pw_core_create_object(core, "adapter", PW_TYPE_INTERFACE_Node, PW_VERSION_NODE, &p->dict, 0);
+    sink = pw_core_create_object(ctx.core, "adapter", PW_TYPE_INTERFACE_Node, PW_VERSION_NODE, &p->dict, 0);
     pw_properties_free(p);
 }
 
 int el_linux_pipewire_open(unsigned int rate, unsigned int channels)
 {
-    if (loop)
+    if (ctx.loop)
     {
         return 0;
     }
 
-    pw_init(NULL, NULL);
-
-    loop = pw_thread_loop_new("el-pipewire", NULL);
-    context = pw_context_new(pw_thread_loop_get_loop(loop), NULL, 0);
-    core = context ? pw_context_connect(context, NULL, 0) : NULL;
-
-    if (!core)
+    if (el_linux_pipewire_ctx_init(&ctx, "el-pipewire"))
     {
-        el_linux_pipewire_close();
         return 1;
     }
 
-    el_linux_pipewire_link_init(core);
+    el_linux_pipewire_link_init(ctx.core);
     sink_create();
-    el_linux_pipewire_capture_create(core, rate, channels);
-    el_linux_pipewire_game_create(core, rate, channels);
+    el_linux_pipewire_capture_create(&ctx, rate, channels);
+    el_linux_pipewire_game_create(&ctx, rate, channels);
 
-    if (pw_thread_loop_start(loop) < 0)
+    if (el_linux_pipewire_ctx_start(&ctx))
     {
         el_linux_pipewire_close();
         return 1;
     }
-
-    usleep(200000);
-    el_linux_pipewire_default_switch();
 
     return 0;
 }
 
 void el_linux_pipewire_close(void)
 {
-    if (!loop)
+    if (!ctx.loop)
     {
         return;
     }
 
-    el_linux_pipewire_default_restore();
-
-    pw_thread_loop_stop(loop);
+    el_linux_pipewire_ctx_stop(&ctx);
 
     el_linux_pipewire_capture_free();
     el_linux_pipewire_game_free();
@@ -79,25 +62,9 @@ void el_linux_pipewire_close(void)
     if (sink)
     {
         pw_proxy_destroy(sink);
+        sink = NULL;
     }
 
     el_linux_pipewire_link_free();
-
-    if (core)
-    {
-        pw_core_disconnect(core);
-    }
-
-    if (context)
-    {
-        pw_context_destroy(context);
-    }
-
-    pw_thread_loop_destroy(loop);
-    pw_deinit();
-
-    loop = NULL;
-    context = NULL;
-    core = NULL;
-    sink = NULL;
+    el_linux_pipewire_ctx_free(&ctx);
 }
