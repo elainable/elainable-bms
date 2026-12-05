@@ -1,12 +1,13 @@
 #include "el_audio.h"
 #include "el_sound.h"
 #include "el_linux.h"
+#include "el_debug.h"
 #include <stdatomic.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <string.h>
 
-#define VOICE_MAX 64
+#define VOICE_MAX 256
 
 static struct el_sound_chunk chunk;
 static _Atomic int running;
@@ -85,6 +86,7 @@ static void *worker_run(void *arg)
         voices_mix(now);
         el_audio_mix_float(mix, apps, el_linux_pipewire_read(apps, n));
         el_audio_mix_clamp(mix, out, n);
+        el_linux_pipewire_write(out, n);
 
         el_sound_write(&data);
 
@@ -106,7 +108,17 @@ int el_audio_scheduler_init(struct el_sound_chunk *c)
     out = calloc(chunk.period * chunk.channels, sizeof(int16_t));
     apps = calloc(chunk.period * chunk.channels, sizeof(float));
 
-    return !mix || !out || !apps;
+    if (!mix || !out || !apps)
+    {
+        return 1;
+    }
+
+    if (el_linux_sound_alsa_active() && el_linux_pipewire_open(chunk.rate, chunk.channels))
+    {
+        debug_warn("scheduler: failed open pipewire sink");
+    }
+
+    return 0;
 }
 
 int el_audio_schedule_play(void)
@@ -148,6 +160,8 @@ int64_t el_audio_schedule_now(void)
 
 void el_audio_scheduler_free(void)
 {
+    el_linux_pipewire_close();
+
     if (atomic_exchange(&running, 0))
     {
         pthread_join(worker, NULL);

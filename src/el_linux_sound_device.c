@@ -1,4 +1,4 @@
-#define _DEFAULT_SOURCE /* popen */
+#define _DEFAULT_SOURCE
 
 #include "el_debug.h"
 #include "el_linux.h"

@@ -13,5 +13,6 @@ struct el_audio_ring {
 
 void            el_audio_ring_write(struct el_audio_ring *r, const float *in, unsigned long n);
 unsigned long   el_audio_ring_read(struct el_audio_ring *r, float *out, unsigned long n);
+unsigned long   el_audio_ring_used(struct el_audio_ring *r);
 
 #endif

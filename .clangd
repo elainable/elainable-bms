@@ -50,3 +50,8 @@ If:
   PathMatch: tests/el_test_latency\.c
 CompileFlags:
   Add: [-DEL_TEST_LATENCY]
+---
+If:
+  PathMatch: tests/el_test_bms\.c
+CompileFlags:
+  Add: [-DEL_TEST_BMS]

@@ -1,4 +1,4 @@
-#define _DEFAULT_SOURCE /* setgroups */
+#define _DEFAULT_SOURCE
 
 #include <grp.h>
 #include <stdlib.h>

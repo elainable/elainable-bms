@@ -1,6 +1,6 @@
 #ifdef EL_TEST_SOUND
 
-#define _DEFAULT_SOURCE /* kill, usleep */
+#define _DEFAULT_SOURCE
 
 #include "el_atd.h"
 #include "el_linux.h"

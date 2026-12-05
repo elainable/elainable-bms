@@ -1,0 +1,282 @@
+// made by Claude
+
+#include "el_game_gui.h"
+#include "el_bms.h"
+#include "el_game_judge.h"
+#include <raylib.h>
+#include <stdatomic.h>
+
+#define WIDTH 1280
+#define HEIGHT 720
+#define SCRATCH_WIDTH 90
+#define KEY_WIDTH 60
+#define JUDGE_Y (HEIGHT - 120)
+#define LANES_X 80
+#define NOTE_HEIGHT 12
+#define SCROLL_SPEED 800
+
+static _Atomic int lane_down[EL_GAME_GUI_LANES];
+static RenderTexture2D target;
+static const struct el_bms *chart;
+static int chart_rate;
+static size_t chart_first;
+
+static int lane_width(int lane)
+{
+    return lane ? KEY_WIDTH : SCRATCH_WIDTH;
+}
+
+static Color lane_color(int lane)
+{
+    if (!lane)
+    {
+        return (Color){ 200, 60, 60, 255 };
+    }
+
+    return lane % 2 ? RAYWHITE : (Color){ 80, 140, 255, 255 };
+}
+
+static int lane_x(int lane)
+{
+    int x = LANES_X;
+
+    for (int i = 0; i < lane; i++)
+    {
+        x += lane_width(i);
+    }
+
+    return x;
+}
+
+static void lanes_draw(void)
+{
+    int x = LANES_X;
+
+    for (int i = 0; i < EL_GAME_GUI_LANES; i++)
+    {
+        int w = lane_width(i);
+        Color c = lane_color(i);
+
+        DrawRectangle(x, 0, w, HEIGHT, (Color){ 20, 20, 24, 255 });
+        DrawRectangleLines(x, 0, w, HEIGHT, (Color){ 50, 50, 60, 255 });
+
+        if (atomic_load(&lane_down[i]))
+        {
+            DrawRectangleGradientV(x, JUDGE_Y - 240, w, 240, Fade(c, 0.0f), Fade(c, 0.5f));
+            DrawRectangle(x, JUDGE_Y + 8, w, 40, c);
+        }
+        else
+        {
+            DrawRectangle(x, JUDGE_Y + 8, w, 40, Fade(c, 0.25f));
+        }
+
+        x += w;
+    }
+
+    DrawRectangle(LANES_X, JUDGE_Y, x - LANES_X, 6, RED);
+}
+
+static int note_y(int64_t frame, int64_t now)
+{
+    double sec = (double)(frame - now) / chart_rate;
+
+    return JUDGE_Y - (int)(sec * SCROLL_SPEED) - NOTE_HEIGHT;
+}
+
+static void notes_draw(int64_t now)
+{
+    if (!chart)
+    {
+        return;
+    }
+
+    for (size_t i = chart_first; i < chart->notes.len; i++)
+    {
+        const struct el_bms_note *n = &chart->notes.ptr[i];
+        int y = note_y(n->frame, now);
+        int top = note_y(n->end, now);
+
+        if (top > HEIGHT)
+        {
+            chart_first += i == chart_first;
+            continue;
+        }
+
+        if (y < -NOTE_HEIGHT)
+        {
+            break;
+        }
+
+        if (n->lane < 0 || n->lane >= EL_GAME_GUI_LANES)
+        {
+            continue;
+        }
+
+        int judge = el_game_judge_note(i);
+        int held = el_game_judge_held(i);
+
+        if (judge && judge != EL_JUDGE_POOR && !held)
+        {
+            continue;
+        }
+
+        int x = lane_x(n->lane) + 2;
+        int w = lane_width(n->lane) - 4;
+        Color c = judge == EL_JUDGE_POOR ? Fade(lane_color(n->lane), 0.3f) : lane_color(n->lane);
+
+        if (held)
+        {
+            y = JUDGE_Y - NOTE_HEIGHT;
+        }
+
+        if (n->end > n->frame)
+        {
+            DrawRectangle(x, top, w, y - top, Fade(c, held ? 0.8f : 0.45f));
+            DrawRectangle(x, top, w, NOTE_HEIGHT, c);
+        }
+
+        DrawRectangle(x, y, w, NOTE_HEIGHT, c);
+    }
+}
+
+static Color judge_color(int judge)
+{
+    switch (judge)
+    {
+    case EL_JUDGE_PGREAT: return SKYBLUE;
+    case EL_JUDGE_GREAT: return GOLD;
+    case EL_JUDGE_GOOD: return GREEN;
+    case EL_JUDGE_BAD: return PURPLE;
+    }
+
+    return RED;
+}
+
+static void judge_draw(int64_t now)
+{
+    const struct el_game_judge_score *s = el_game_judge_score();
+
+    if (!chart || !s->last || now - s->last_frame > chart_rate / 2)
+    {
+        return;
+    }
+
+    const char *text = s->combo ? TextFormat("%s %d", el_game_judge_name(s->last), s->combo) : el_game_judge_name(s->last);
+    int center = (LANES_X + lane_x(EL_GAME_GUI_LANES)) / 2;
+    int w = MeasureText(text, 36);
+
+    DrawText(text, center - w / 2, JUDGE_Y - 220, 36, judge_color(s->last));
+
+    if (s->last != EL_JUDGE_POOR)
+    {
+        double ms = (double)s->last_diff * 1000 / chart_rate;
+        const char *diff = ms < 0 ? TextFormat("FAST %.1f ms", -ms) : ms > 0 ? TextFormat("SLOW %.1f ms", ms) : "0.0 ms";
+        Color c = ms < 0 ? (Color){ 80, 160, 255, 255 } : ms > 0 ? (Color){ 255, 80, 80, 255 } : GRAY;
+
+        DrawText(diff, center - MeasureText(diff, 20) / 2, JUDGE_Y - 178, 20, c);
+    }
+}
+
+static void score_draw(void)
+{
+    const struct el_game_judge_score *s = el_game_judge_score();
+    int ex = s->counts[EL_JUDGE_PGREAT] * 2 + s->counts[EL_JUDGE_GREAT];
+
+    for (int j = EL_JUDGE_PGREAT; j < EL_JUDGE_COUNT; j++)
+    {
+        DrawText(TextFormat("%-7s %4d", el_game_judge_name(j), s->counts[j]), 700, 260 + (j - 1) * 28, 22, judge_color(j));
+    }
+
+    DrawText(TextFormat("MAX COMBO %d", s->max_combo), 700, 410, 22, RAYWHITE);
+    DrawText(TextFormat("EX SCORE  %d", ex), 700, 438, 22, RAYWHITE);
+}
+
+static void info_draw(int64_t now)
+{
+    DrawText("elainable-bms", 700, 40, 40, RAYWHITE);
+    DrawFPS(700, 100);
+
+    if (!chart)
+    {
+        return;
+    }
+
+    DrawText(TextFormat("%s", chart->title), 700, 140, 24, RAYWHITE);
+    DrawText(TextFormat("%s", chart->artist), 700, 170, 20, GRAY);
+    DrawText(TextFormat("time %.2f s  notes %zu", (double)now / chart_rate, chart->notes.len), 700, 210, 20, GRAY);
+    score_draw();
+}
+
+static void target_draw(void)
+{
+    float sw = (float)GetScreenWidth();
+    float sh = (float)GetScreenHeight();
+    float scale = sw / WIDTH < sh / HEIGHT ? sw / WIDTH : sh / HEIGHT;
+    Rectangle src = { 0, 0, WIDTH, -HEIGHT };
+    Rectangle dst = { (sw - WIDTH * scale) / 2, (sh - HEIGHT * scale) / 2, WIDTH * scale, HEIGHT * scale };
+
+    DrawTexturePro(target.texture, src, dst, (Vector2){ 0, 0 }, 0, WHITE);
+}
+
+void el_game_gui_init(void)
+{
+    SetConfigFlags(FLAG_WINDOW_RESIZABLE);
+    InitWindow(WIDTH, HEIGHT, "elainable-bms");
+    SetTargetFPS(GetMonitorRefreshRate(GetCurrentMonitor()));
+    target = LoadRenderTexture(WIDTH, HEIGHT);
+    SetTextureFilter(target.texture, TEXTURE_FILTER_BILINEAR);
+}
+
+void el_game_gui_free(void)
+{
+    UnloadRenderTexture(target);
+    CloseWindow();
+}
+
+void el_game_gui_fullscreen(void)
+{
+    ToggleBorderlessWindowed();
+}
+
+void el_game_gui_chart(const struct el_bms *bms, int rate)
+{
+    chart = bms;
+    chart_rate = rate;
+    chart_first = 0;
+}
+
+int el_game_gui_frame(int64_t now)
+{
+    if (WindowShouldClose())
+    {
+        return 0;
+    }
+
+    if (IsKeyPressed(KEY_F11))
+    {
+        el_game_gui_fullscreen();
+    }
+
+    BeginTextureMode(target);
+    ClearBackground(BLACK);
+    lanes_draw();
+    notes_draw(now);
+    judge_draw(now);
+    info_draw(now);
+    EndTextureMode();
+
+    BeginDrawing();
+    ClearBackground(BLACK);
+    target_draw();
+    EndDrawing();
+
+    return 1;
+}
+
+void el_game_gui_lane(int lane, int pressed)
+{
+    if (lane >= 0 && lane < EL_GAME_GUI_LANES)
+    {
+        atomic_store(&lane_down[lane], pressed);
+    }
+}

@@ -28,3 +28,11 @@ unsigned long el_audio_ring_read(struct el_audio_ring *r, float *out, unsigned l
 
     return i;
 }
+
+unsigned long el_audio_ring_used(struct el_audio_ring *r)
+{
+    unsigned long tail = atomic_load_explicit(&r->tail, memory_order_relaxed);
+    unsigned long head = atomic_load_explicit(&r->head, memory_order_acquire);
+
+    return head - tail;
+}

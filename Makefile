@@ -9,21 +9,23 @@ CFLAGS = $(BASE_CFLAGS) $(DEFINES)
 SOURCES = $(wildcard src/*.c)
 TESTS = $(wildcard tests/*.c)
 
-TARGET = $(BUILD)/elainable-bms
+TARGET = elainable-bms
 
 LDLIBS = $(shell pkg-config --libs $(PKGS))
 
-.PHONY: all run clean install test-run test-linux-input test-linux-sound-device test-linux-sound-adjust test-atd test-sound test-schedule test-linux-audio test-audio-with-scheduler test-audio-bench test-latency
+SUDO = $(if $(SUDO_UID),,sudo -E)
+
+.PHONY: all run clean install test-run test-linux-input test-linux-sound-device test-linux-sound-adjust test-atd test-sound test-schedule test-linux-audio test-audio-with-scheduler test-audio-bench test-latency test-bms
 all:
 	@printf '%s\n' -xc -std=c99 $(BASE_CFLAGS) > compile_flags.txt
 	@$(CC) $(CFLAGS) $(SOURCES) -o $(TARGET) $(LDLIBS)
 
 run: all
-	@trap 'rm -f $(TARGET)' EXIT; ./$(TARGET) $(DEFINES)
+	@trap 'rm -f $(TARGET)' EXIT; $(SUDO) ./$(TARGET) $(ARGS) "$(FILE)"
 
 test-run:
 	@printf '%s\n' -xc -std=c99 $(BASE_CFLAGS) > compile_flags.txt
-	@$(CC) $(CFLAGS) $(SOURCES) $(TESTS) -o $(TARGET) $(LDLIBS)
+	@$(CC) $(CFLAGS) $(SOURCES) $(TESTS) -DEL_TEST -o $(TARGET) $(LDLIBS)
 
 test-linux-input:
 	$(MAKE) test-run DEFINES="-DEL_TEST_LINUX_INPUT $(DEFINES)"
@@ -64,6 +66,10 @@ test-audio-bench:
 test-latency:
 	$(MAKE) test-run DEFINES="-DEL_DEBUG -DEL_TEST_LATENCY $(DEFINES)"
 	@trap 'rm -f $(TARGET)' EXIT; sudo ./$(TARGET) $(ARGS) $(DEVICE)
+
+test-bms:
+	$(MAKE) test-run DEFINES="-DEL_DEBUG -DEL_TEST_BMS $(DEFINES)"
+	@trap 'rm -f $(TARGET)' EXIT; ./$(TARGET) "$(FILE)"
 
 clean:
 	rm -rf $(BUILD)

@@ -115,6 +115,11 @@ int el_linux_sound_alsa_setup(void)
     return 0;
 }
 
+int el_linux_sound_alsa_active(void)
+{
+    return reserve_pid > 0;
+}
+
 void el_linux_sound_alsa_release(void)
 {
     if (reserve_pid <= 0)

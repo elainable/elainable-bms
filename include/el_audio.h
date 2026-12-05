@@ -29,4 +29,6 @@ void    el_audio_mix_voice(struct el_audio_voice *v, int64_t now, int32_t *mix, 
 void    el_audio_mix_float(int32_t *mix, const float *in, unsigned long n);
 void    el_audio_mix_clamp(const int32_t *mix, int16_t *out, unsigned long n);
 
+int     el_audio_resample(struct el_audio_data *data, int rate);
+
 #endif

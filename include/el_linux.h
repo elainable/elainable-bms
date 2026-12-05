@@ -12,6 +12,8 @@ typedef EL_VEC(int) el_input_fds;
 
 int el_linux_root_drop(void);
 
+void el_linux_input_fds_free(el_input_fds *fds);
+
 int el_linux_input_events_get(el_input_fds *out);
 int el_linux_input_keyboard_get(el_input_fds *out);
 
@@ -52,10 +54,12 @@ void    el_linux_sound_close(struct el_linux_sound_out *out);
 int             el_linux_pipewire_open(unsigned int rate, unsigned int channels);
 void            el_linux_pipewire_close(void);
 unsigned long   el_linux_pipewire_read(float *out, unsigned long n);
+void            el_linux_pipewire_write(const int16_t *in, unsigned long n);
 void            el_linux_pipewire_default_switch(void);
 void            el_linux_pipewire_default_restore(void);
 
 int     el_linux_sound_alsa_setup(void);
 void    el_linux_sound_alsa_release(void);
+int     el_linux_sound_alsa_active(void);
 
 #endif
