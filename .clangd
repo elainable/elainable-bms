@@ -1,0 +1,52 @@
+CompileFlags:
+  Add: [-DEL_DEBUG]
+---
+If:
+  PathMatch: tests/el_test_linux_input\.c
+CompileFlags:
+  Add: [-DEL_TEST_LINUX_INPUT]
+---
+If:
+  PathMatch: tests/el_test_linux_sound_device\.c
+CompileFlags:
+  Add: [-DEL_TEST_LINUX_SOUND_DEVICE]
+---
+If:
+  PathMatch: tests/el_test_linux_sound_adjust\.c
+CompileFlags:
+  Add: [-DEL_TEST_LINUX_SOUND_ADJUST]
+---
+If:
+  PathMatch: tests/el_test_atd\.c
+CompileFlags:
+  Add: [-DEL_TEST_ATD]
+---
+If:
+  PathMatch: tests/el_test_sound\.c
+CompileFlags:
+  Add: [-DEL_TEST_SOUND]
+---
+If:
+  PathMatch: tests/el_test_schedule\.c
+CompileFlags:
+  Add: [-DEL_TEST_SCHEDULE]
+---
+If:
+  PathMatch: tests/el_test_linux_audio\.c
+CompileFlags:
+  Add: [-DEL_TEST_LINUX_AUDIO]
+---
+If:
+  PathMatch: tests/el_test_audio_with_scheduler\.c
+CompileFlags:
+  Add: [-DEL_TEST_AUDIO_WITH_SCHEDULER]
+---
+If:
+  PathMatch: tests/el_test_audio_bench\.c
+CompileFlags:
+  Add: [-DEL_TEST_AUDIO_BENCH]
+---
+If:
+  PathMatch: tests/el_test_latency\.c
+CompileFlags:
+  Add: [-DEL_TEST_LATENCY]

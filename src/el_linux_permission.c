@@ -1,10 +1,10 @@
 #define _DEFAULT_SOURCE /* setgroups */
 
-#include <stdio.h>
 #include <grp.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include "el_linux.h"
+#include "el_debug.h"
 
 int el_linux_root_drop(void)
 {
@@ -16,9 +16,7 @@ int el_linux_root_drop(void)
 
     if (geteuid() != 0)
     {
-#ifdef EL_DEBUG
-        printf("[WARN] el_linux_root_drop call argument unexpected (not root id)\n");
-#endif
+        debug_warn("root drop: not running as root, skipped");
         return 0;
     }
 
@@ -30,9 +28,7 @@ int el_linux_root_drop(void)
     uid = (uid_t)strtoul(uid_str, NULL, 10);
     gid = (gid_t)strtoul(gid_str, NULL, 10);
 
-#ifdef EL_DEBUG
-    printf("drop target user id %d\n", uid);
-#endif
+    debug_info("root drop: to uid %d gid %d", (int)uid, (int)gid);
 
     if (uid == 0 || setgroups(0, NULL) < 0 || setgid(gid) < 0 || setuid(uid) < 0)
     {

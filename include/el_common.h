@@ -40,4 +40,6 @@
     fprintf(stderr, "]\n");                                                 \
 } while (0)
 
+#define el_math_clemp(n, min, max) (n < min ? min : (n > max ? max : n))
+
 #endif

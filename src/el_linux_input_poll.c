@@ -6,10 +6,10 @@
 #include <linux/input.h>
 #include <unistd.h>
 
-int el_linux_keyboard_poll(
+int el_linux_input_poll(
     el_input_fds *fds,
     int timeout_ms,
-    el_key_callback callback,
+    el_input_event_callback callback,
     void *user
 )
 {

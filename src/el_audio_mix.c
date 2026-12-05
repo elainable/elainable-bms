@@ -1,0 +1,38 @@
+#include "el_audio.h"
+#include "el_common.h"
+
+void el_audio_mix_voice(struct el_audio_voice *v, int64_t now, int32_t *mix, unsigned long period, unsigned int channels)
+{
+    const struct el_audio_data *d = v->data;
+
+    if (v->start >= now + (int64_t)period)
+    {
+        return;
+    }
+
+    unsigned long offset = v->start > now ? (unsigned long)(v->start - now) : 0;
+
+    for (unsigned long f = offset; f < period && v->pos < d->frames; f++, v->pos++)
+    {
+        for (unsigned int c = 0; c < channels; c++)
+        {
+            mix[f * channels + c] += d->samples[v->pos * d->channels + c % d->channels];
+        }
+    }
+}
+
+void el_audio_mix_float(int32_t *mix, const float *in, unsigned long n)
+{
+    for (unsigned long i = 0; i < n; i++)
+    {
+        mix[i] += (int32_t)(in[i] * 32767.0f);
+    }
+}
+
+void el_audio_mix_clamp(const int32_t *mix, int16_t *out, unsigned long n)
+{
+    for (unsigned long i = 0; i < n; i++)
+    {
+        out[i] = (int16_t)el_math_clemp(mix[i], -32768, 32767);
+    }
+}

@@ -7,6 +7,15 @@ struct el_input_data {
     int         pressed;
 };
 
-typedef void (*el_key_callback)(const struct el_input_data *input_data, void *user);
+typedef void (*el_input_event_callback)(const struct el_input_data *input_data, void *user);
+
+typedef void *(*el_input_worker)(void*);
+
+void el_input_worker_init(el_input_worker worker, void *args);
+void el_input_worker_free(void);
+int  el_input_worker_running(void);
+
+void el_input_event_register(el_input_event_callback callback);
+void el_input_event_emit(const struct el_input_data *data, void *user);
 
 #endif

@@ -1,6 +1,8 @@
 #include "el_linux.h"
 #include "el_common.h"
+#include "el_debug.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <dirent.h>
 #include <stddef.h>
@@ -10,7 +12,7 @@
 
 #define LINUX_DEV_INPUT "/dev/input"
 
-int el_linux_events_open(el_input_fds *fds)
+int el_linux_input_events_get(el_input_fds *out)
 {
     DIR *dev_input = opendir(LINUX_DEV_INPUT);
 
@@ -34,13 +36,11 @@ int el_linux_events_open(el_input_fds *fds)
 
         if ((fd = open(path, O_RDONLY | O_NONBLOCK)) < 0)
         {
-#ifdef EL_DEBUG_LINUX
-            perror(path);
-#endif
+            debug_warn("open %s: %s", path, strerror(errno));
             continue;
         }
 
-        el_vec_push(fds, fd);
+        el_vec_push(out, fd);
     }
 
     closedir(dev_input);
