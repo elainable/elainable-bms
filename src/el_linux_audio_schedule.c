@@ -87,6 +87,7 @@ static void *worker_run(void *arg)
         el_audio_mix_float(mix, apps, el_linux_pipewire_read(apps, n));
         el_audio_mix_clamp(mix, out, n);
         el_linux_pipewire_write(out, n);
+        el_audio_mix_gain(out, n, el_linux_pipewire_gain());
 
         el_sound_write(&data);
 

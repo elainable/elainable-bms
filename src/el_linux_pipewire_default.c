@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #define GAME_SINK "elainable-bms"
 
@@ -48,6 +49,43 @@ static void default_set(const char *name)
     if (system(cmd))
     {
         debug_warn("pipewire: failed set default %s", name);
+    }
+}
+
+static float volume_get(void)
+{
+    FILE *p = popen("wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null", "r");
+    float volume = -1;
+
+    if (!p)
+    {
+        return -1;
+    }
+
+    if (fscanf(p, "Volume: %f", &volume) != 1)
+    {
+        volume = -1;
+    }
+
+    pclose(p);
+
+    return volume;
+}
+
+static void volume_set(float volume)
+{
+    char cmd[128];
+
+    if (volume < 0)
+    {
+        return;
+    }
+
+    snprintf(cmd, sizeof(cmd), "wpctl set-volume @DEFAULT_AUDIO_SINK@ %.3f >/dev/null 2>&1", volume);
+
+    if (system(cmd))
+    {
+        debug_warn("pipewire: failed set volume %.3f", volume);
     }
 }
 
@@ -106,8 +144,12 @@ void el_linux_pipewire_default_switch(void)
         return;
     }
 
+    float volume = volume_get();
+
     default_set(GAME_SINK);
-    debug_info("pipewire: default output switched, was %s", saved);
+    usleep(200000);
+    volume_set(volume);
+    debug_info("pipewire: default output switched, was %s (volume %.2f)", saved, volume);
 }
 
 void el_linux_pipewire_default_restore(void)
@@ -117,7 +159,11 @@ void el_linux_pipewire_default_restore(void)
         return;
     }
 
+    float volume = volume_get();
+
     default_set(saved);
-    debug_info("pipewire: default output restored %s", saved);
+    usleep(200000);
+    volume_set(volume);
+    debug_info("pipewire: default output restored %s (volume %.2f)", saved, volume);
     saved[0] = '\0';
 }

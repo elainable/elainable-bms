@@ -36,3 +36,18 @@ void el_audio_mix_clamp(const int32_t *mix, int16_t *out, unsigned long n)
         out[i] = (int16_t)el_math_clemp(mix[i], -32768, 32767);
     }
 }
+
+void el_audio_mix_gain(int16_t *out, unsigned long n, int gain)
+{
+    if (gain == 65536)
+    {
+        return;
+    }
+
+    for (unsigned long i = 0; i < n; i++)
+    {
+        int64_t v = (int64_t)out[i] * gain >> 16;
+
+        out[i] = (int16_t)el_math_clemp(v, -32768, 32767);
+    }
+}
