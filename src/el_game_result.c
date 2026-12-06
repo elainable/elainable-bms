@@ -65,6 +65,110 @@ void el_game_result_record(struct el_game_result *r, const char *file)
     r->recorded = !el_game_record_submit(&play, &r->news);
 }
 
+static float root(float x)
+{
+    float r = x > 1 ? x : 1;
+
+    if (x <= 0)
+    {
+        return 0;
+    }
+
+    for (int i = 0; i < 24; i++)
+    {
+        r = 0.5f * (r + x / r);
+    }
+
+    return r;
+}
+
+static int bin_of(float ms)
+{
+    int bin = (int)(ms / EL_GAME_RESULT_BIN_MS + 1000.5f) - 1000 + EL_GAME_RESULT_BINS / 2;
+
+    return bin < 0 ? 0 : bin >= EL_GAME_RESULT_BINS ? EL_GAME_RESULT_BINS - 1 : bin;
+}
+
+static void stats_make(struct el_game_result_stats *st)
+{
+    size_t count;
+    const struct el_game_judge_hit *h = el_game_judge_hits(&count);
+    int64_t length = el_game_judge_length();
+    double sum = 0;
+    double squares = 0;
+    double lane_sum[EL_GAME_RESULT_LANES] = { 0 };
+    int lane_hits[EL_GAME_RESULT_LANES] = { 0 };
+    float last_gauge = count ? h[0].gauge : 0;
+
+    st->border = el_game_judge_gauge_border();
+
+    for (int i = 0; i < EL_GAME_RESULT_TIMELINE; i++)
+    {
+        st->timeline_gauge[i] = -1;
+    }
+
+    for (size_t i = 0; h && i < count; i++)
+    {
+        int lane = h[i].lane;
+        int seg = length > 0 ? (int)(h[i].frame * EL_GAME_RESULT_TIMELINE / (length + 1)) : 0;
+
+        seg = seg < 0 ? 0 : seg >= EL_GAME_RESULT_TIMELINE ? EL_GAME_RESULT_TIMELINE - 1 : seg;
+
+        if (h[i].judge > st->timeline_judge[seg])
+        {
+            st->timeline_judge[seg] = h[i].judge;
+        }
+
+        st->timeline_gauge[seg] = h[i].gauge;
+
+        if (lane >= 0 && lane < EL_GAME_RESULT_LANES)
+        {
+            st->lane_notes[lane]++;
+            st->lane_pgreat[lane] += h[i].judge == EL_JUDGE_PGREAT;
+            st->lane_miss[lane] += h[i].judge >= EL_JUDGE_BAD;
+        }
+
+        if (h[i].judge == EL_JUDGE_POOR)
+        {
+            continue;
+        }
+
+        st->hits++;
+        sum += h[i].diff_ms;
+        squares += (double)h[i].diff_ms * h[i].diff_ms;
+        st->early += h[i].diff_ms < 0;
+        st->late += h[i].diff_ms > 0;
+        st->hist[bin_of(h[i].diff_ms)]++;
+
+        if (lane >= 0 && lane < EL_GAME_RESULT_LANES)
+        {
+            lane_sum[lane] += h[i].diff_ms;
+            lane_hits[lane]++;
+        }
+    }
+
+    if (st->hits)
+    {
+        st->mean_ms = (float)(sum / st->hits);
+        st->stddev_ms = root((float)(squares / st->hits) - st->mean_ms * st->mean_ms);
+    }
+
+    for (int l = 0; l < EL_GAME_RESULT_LANES; l++)
+    {
+        st->lane_mean_ms[l] = lane_hits[l] ? (float)(lane_sum[l] / lane_hits[l]) : 0;
+    }
+
+    for (int i = 0; i < EL_GAME_RESULT_TIMELINE; i++)
+    {
+        if (st->timeline_gauge[i] < 0)
+        {
+            st->timeline_gauge[i] = last_gauge;
+        }
+
+        last_gauge = st->timeline_gauge[i];
+    }
+}
+
 void el_game_result_make(struct el_game_result *out, const char *title, const char *artist, int notes)
 {
     const struct el_game_judge_score *s = el_game_judge_score();
@@ -84,6 +188,7 @@ void el_game_result_make(struct el_game_result *out, const char *title, const ch
     out->gauge_type = el_game_judge_gauge();
     out->full_combo = notes > 0 && !s->counts[EL_JUDGE_BAD] && !s->counts[EL_JUDGE_POOR];
     out->lamp = el_game_result_lamp(out);
+    stats_make(&out->stats);
 }
 
 const char *el_game_result_rank(const struct el_game_result *result)
@@ -227,20 +332,201 @@ static void result_draw(const struct el_game_result *r)
     el_game_gui_text("SLOW", RIGHT_X, 502, 26, (Color){ 255, 80, 80, 255 });
     el_game_gui_text(TextFormat("%5d", r->slow), RIGHT_X + 220, 502, 26, RAYWHITE);
 
-    text_center("ENTER to continue", 660, 20, GRAY);
+    text_center("ENTER continue     RIGHT judgement details", 660, 20, GRAY);
+}
+
+static void label(const char *text, int x, int y)
+{
+    el_game_gui_text(text, x, y, 16, GRAY);
+}
+
+static Color ms_color(float ms)
+{
+    float a = ms < 0 ? -ms : ms;
+
+    return judge_color(a <= 20 ? EL_JUDGE_PGREAT : a <= 60 ? EL_JUDGE_GREAT : a <= 120 ? EL_JUDGE_GOOD : EL_JUDGE_BAD);
+}
+
+static void histogram_draw(const struct el_game_result_stats *st, Rectangle r)
+{
+    static const int windows[3] = { 120, 60, 20 };
+    static const int judges[3] = { EL_JUDGE_GOOD, EL_JUDGE_GREAT, EL_JUDGE_PGREAT };
+    int center = EL_GAME_RESULT_BINS / 2;
+    float half = (float)(center * EL_GAME_RESULT_BIN_MS);
+    float cx = r.x + r.width / 2;
+    float bar = r.width / EL_GAME_RESULT_BINS;
+    int peak = 1;
+
+    DrawRectangleRec(r, (Color){ 0, 0, 0, 110 });
+
+    for (int i = 0; i < 3; i++)
+    {
+        float w = windows[i] / half * r.width / 2;
+
+        DrawRectangleRec((Rectangle){ cx - w, r.y, w * 2, r.height }, Fade(judge_color(judges[i]), 0.07f));
+    }
+
+    for (int i = 0; i < EL_GAME_RESULT_BINS; i++)
+    {
+        peak = st->hist[i] > peak ? st->hist[i] : peak;
+    }
+
+    for (int i = 0; i < EL_GAME_RESULT_BINS; i++)
+    {
+        float h = (r.height - 12) * st->hist[i] / peak;
+        float ms = (float)((i - center) * EL_GAME_RESULT_BIN_MS);
+
+        if (st->hist[i])
+        {
+            DrawRectangleRec((Rectangle){ r.x + i * bar + 1, r.y + r.height - h, bar - 2, h }, ms_color(ms));
+        }
+    }
+
+    DrawRectangle((int)cx, (int)r.y, 1, (int)r.height, Fade(WHITE, 0.5f));
+
+    if (st->hits)
+    {
+        float mx = cx + st->mean_ms / half * r.width / 2;
+
+        DrawRectangle((int)mx - 1, (int)r.y, 2, (int)r.height, RAYWHITE);
+    }
+
+    label(TextFormat("-%d ms  FAST", (int)half), (int)r.x, (int)(r.y + r.height + 6));
+    label("0", (int)cx - 4, (int)(r.y + r.height + 6));
+    label(TextFormat("SLOW  +%d ms", (int)half), (int)(r.x + r.width - el_game_gui_text_width(TextFormat("SLOW  +%d ms", (int)half), 16)),
+          (int)(r.y + r.height + 6));
+}
+
+static void timeline_draw(const struct el_game_result_stats *st, Rectangle r, int gauge_type)
+{
+    unsigned char rgb[3];
+    float step = r.width / EL_GAME_RESULT_TIMELINE;
+    float border_y = r.y + r.height * (1 - (float)st->border / 100);
+
+    el_game_judge_gauge_color(gauge_type, 1, rgb);
+    DrawRectangleRec(r, (Color){ 0, 0, 0, 110 });
+
+    if (st->border > 0)
+    {
+        DrawRectangle((int)r.x, (int)border_y, (int)r.width, 1, Fade(WHITE, 0.35f));
+    }
+
+    for (int i = 0; i + 1 < EL_GAME_RESULT_TIMELINE; i++)
+    {
+        Vector2 a = { r.x + i * step, r.y + r.height * (1 - st->timeline_gauge[i] / 100) };
+        Vector2 b = { r.x + (i + 1) * step, r.y + r.height * (1 - st->timeline_gauge[i + 1] / 100) };
+
+        DrawLineEx(a, b, 2, (Color){ rgb[0], rgb[1], rgb[2], 255 });
+    }
+
+    for (int i = 0; i < EL_GAME_RESULT_TIMELINE; i++)
+    {
+        if (st->timeline_judge[i] >= EL_JUDGE_BAD)
+        {
+            DrawRectangleRec((Rectangle){ r.x + i * step, r.y + r.height + 4, step > 2 ? step - 1 : 1, 10 }, judge_color(st->timeline_judge[i]));
+        }
+    }
+
+    label("start", (int)r.x, (int)(r.y + r.height + 18));
+    label("end", (int)(r.x + r.width - el_game_gui_text_width("end", 16)), (int)(r.y + r.height + 18));
+}
+
+static void panel(float x, float y, float w, float h)
+{
+    DrawRectangleRounded((Rectangle){ x, y, w, h }, 0.04f, 8, (Color){ 8, 8, 16, 190 });
+}
+
+static void details_draw(const struct el_game_result *r)
+{
+    const struct el_game_result_stats *st = &r->stats;
+    int x = 790;
+    float pg = r->notes ? 100.0f * r->counts[EL_JUDGE_PGREAT] / r->notes : 0;
+    const char *lean = st->mean_ms > 1 ? "late" : st->mean_ms < -1 ? "early" : "on time";
+    int total = st->early + st->late;
+
+    panel(60, 112, 680, 280);
+    panel(770, 112, 450, 280);
+    panel(60, 400, 680, 250);
+    panel(770, 400, 450, 250);
+    text_center("JUDGEMENT DETAILS", 30, 34, RAYWHITE);
+    text_center(r->title, 76, 20, GRAY);
+
+    label("Timing", 80, 124);
+    histogram_draw(st, (Rectangle){ 80, 146, 640, 220 });
+
+    label("Average", x, 130);
+    el_game_gui_text(TextFormat("%+.1f ms  %s", st->mean_ms, lean), x, 150, 26, ms_color(st->mean_ms));
+    label("Spread (standard deviation)", x, 196);
+    el_game_gui_text(TextFormat("%.1f ms", st->stddev_ms), x, 216, 26, RAYWHITE);
+    label("FAST / SLOW", x, 262);
+    el_game_gui_text(TextFormat("%d / %d", st->early, st->late), x, 282, 26, RAYWHITE);
+
+    if (total)
+    {
+        float w = 360.0f * st->early / total;
+
+        DrawRectangle(x, 318, (int)w, 8, (Color){ 80, 160, 255, 255 });
+        DrawRectangle(x + (int)w, 318, 360 - (int)w, 8, (Color){ 255, 80, 80, 255 });
+    }
+
+    label("PGREAT rate", x, 340);
+    el_game_gui_text(TextFormat("%.1f %%", pg), x + 120, 336, 22, judge_color(EL_JUDGE_PGREAT));
+    label("PGREAT ±20   GREAT ±60   GOOD ±120   BAD ±200 ms", x, 372);
+
+    label("Lanes", 80, 410);
+
+    for (int l = 0; l < EL_GAME_RESULT_LANES; l++)
+    {
+        int y = 434 + l * 26;
+        float ratio = st->lane_notes[l] ? (float)st->lane_pgreat[l] / st->lane_notes[l] : 0;
+
+        el_game_gui_text(l ? TextFormat("KEY %d", l) : "SCRATCH", 80, y, 16, LIGHTGRAY);
+        DrawRectangle(170, y + 4, 240, 10, (Color){ 255, 255, 255, 20 });
+        DrawRectangle(170, y + 4, (int)(240 * ratio), 10, judge_color(EL_JUDGE_PGREAT));
+        el_game_gui_text(TextFormat("%3.0f%%   miss %d   %+.1f ms", ratio * 100, st->lane_miss[l], st->lane_mean_ms[l]), 424, y, 16,
+                         st->lane_notes[l] ? LIGHTGRAY : GRAY);
+    }
+
+    label("Gauge and misses over the song", x, 410);
+    timeline_draw(st, (Rectangle){ (float)x, 434, 410, 150 }, r->gauge_type);
+
+    text_center("ENTER continue     LEFT result", 680, 18, GRAY);
 }
 
 int el_game_result_frame(const struct el_game_result *result)
 {
+    static const struct el_game_result *shown;
+    static int page;
     int enter = IsKeyPressed(KEY_ENTER);
-    int state = el_game_gui_begin();
+    int state;
+
+    if (shown != result)
+    {
+        shown = result;
+        page = 0;
+    }
+
+    if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_TAB))
+    {
+        page = !page;
+    }
+
+    state = el_game_gui_begin();
 
     if (state == EL_GAME_GUI_QUIT)
     {
         return state;
     }
 
-    result_draw(result);
+    if (page)
+    {
+        details_draw(result);
+    }
+    else
+    {
+        result_draw(result);
+    }
+
     el_game_gui_end();
 
     return enter ? EL_GAME_GUI_BACK : state;

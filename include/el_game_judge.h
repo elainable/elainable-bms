@@ -41,6 +41,14 @@ struct el_game_judge_score {
     int64_t last_frame;
 };
 
+struct el_game_judge_hit {
+    int64_t         frame;
+    float           diff_ms;
+    float           gauge;
+    unsigned char   judge;
+    signed char     lane;
+};
+
 struct el_bms;
 
 int         el_game_judge_init(const struct el_bms *bms, int rate);
@@ -52,6 +60,9 @@ int         el_game_judge_held(size_t index);
 const char  *el_game_judge_name(int judge);
 int         el_game_judge_clear(void);
 int         el_game_judge_failed(void);
+const struct el_game_judge_hit *el_game_judge_hits(size_t *count);
+int64_t     el_game_judge_length(void);
+int         el_game_judge_rate(void);
 int         el_game_judge_lane_hit(int lane, int64_t *frame);
 void        el_game_judge_gauge_type(int type);
 int         el_game_judge_gauge(void);

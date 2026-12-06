@@ -48,6 +48,10 @@ static int gauge_type = EL_GAME_GAUGE_NORMAL;
 static int hit_judge[LANES];
 static int64_t hit_frame[LANES];
 static int gauge_failed;
+static struct el_game_judge_hit *hits;
+static size_t hit_count;
+static size_t hit_cap;
+static int judge_rate;
 
 static const struct el_bms *chart;
 static unsigned char *state;
@@ -108,6 +112,31 @@ static void gauge_judge(int judge)
     }
 }
 
+static void hit_log(size_t i, int judge, int64_t diff)
+{
+    if (hit_count == hit_cap)
+    {
+        size_t next = hit_cap ? hit_cap * 2 : 1024;
+        struct el_game_judge_hit *grown = realloc(hits, next * sizeof(*hits));
+
+        if (!grown)
+        {
+            return;
+        }
+
+        hits = grown;
+        hit_cap = next;
+    }
+
+    hits[hit_count++] = (struct el_game_judge_hit){
+        .frame = chart->notes.ptr[i].frame,
+        .diff_ms = judge_rate ? (float)diff * 1000.0f / (float)judge_rate : 0,
+        .gauge = (float)score.gauge,
+        .judge = (unsigned char)judge,
+        .lane = (signed char)chart->notes.ptr[i].lane,
+    };
+}
+
 static void judge_set(size_t i, int judge, int64_t diff, int64_t frame)
 {
     state[i] = (unsigned char)judge;
@@ -116,6 +145,7 @@ static void judge_set(size_t i, int judge, int64_t diff, int64_t frame)
     score.last_diff = diff;
     score.last_frame = frame;
     gauge_judge(judge);
+    hit_log(i, judge, diff);
 
     if (judge <= EL_JUDGE_GOOD && chart->notes.ptr[i].lane >= 0 && chart->notes.ptr[i].lane < LANES)
     {
@@ -149,6 +179,7 @@ static void judge_drop(size_t i, int64_t frame)
     score.last = EL_JUDGE_POOR;
     score.last_frame = frame;
     gauge_judge(EL_JUDGE_POOR);
+    hit_log(i, EL_JUDGE_POOR, 0);
 }
 
 static void release_judge(int lane, int64_t frame)
@@ -220,6 +251,8 @@ static void press_judge(int lane, int64_t frame)
 int el_game_judge_init(const struct el_bms *bms, int rate)
 {
     chart = bms;
+    judge_rate = rate;
+    hit_count = 0;
     state = calloc(bms->notes.len + 1, 1);
 
     if (!state)
@@ -257,6 +290,34 @@ void el_game_judge_free(void)
     free(state);
     state = NULL;
     chart = NULL;
+    free(hits);
+    hits = NULL;
+    hit_count = 0;
+    hit_cap = 0;
+}
+
+const struct el_game_judge_hit *el_game_judge_hits(size_t *count)
+{
+    *count = hit_count;
+
+    return hits;
+}
+
+int64_t el_game_judge_length(void)
+{
+    int64_t length = 0;
+
+    for (size_t i = 0; chart && i < chart->notes.len; i++)
+    {
+        length = chart->notes.ptr[i].end > length ? chart->notes.ptr[i].end : length;
+    }
+
+    return length;
+}
+
+int el_game_judge_rate(void)
+{
+    return judge_rate;
 }
 
 void el_game_judge_key(int lane, int pressed, int64_t frame)
