@@ -14,6 +14,7 @@
 #include <unistd.h>
 
 #define WINDOW_SEC 3
+#define VOLUME_FULL 100
 
 struct cache_entry {
     char                    *name;
@@ -24,6 +25,8 @@ static EL_LIB_VEC(struct cache_entry) cache;
 static char cache_dir[512];
 static struct el_lib_async_mutex cache_lock = EL_LIB_ASYNC_MUTEX_INIT;
 static struct el_game_sound *current;
+static int volume = VOLUME_FULL;
+static int cache_volume = VOLUME_FULL;
 
 static const char *exts[] = { ".wav", ".ogg", ".flac" };
 
@@ -76,6 +79,14 @@ static struct el_sys_audio_data *sound_load(const char *dir, const char *name, i
         free(d->samples);
         free(d);
         return NULL;
+    }
+
+    if (volume != VOLUME_FULL)
+    {
+        for (sf_count_t i = 0; i < d->frames * d->channels; i++)
+        {
+            d->samples[i] = (int16_t)(d->samples[i] * volume / VOLUME_FULL);
+        }
     }
 
     return d;
@@ -225,10 +236,11 @@ int el_game_sound_start(struct el_game_sound *sound, const struct el_bms *bms, c
         snprintf(sound->dir, sizeof(sound->dir), ".");
     }
 
-    if (strcmp(cache_dir, sound->dir))
+    if (strcmp(cache_dir, sound->dir) || cache_volume != volume)
     {
         cache_clear();
         snprintf(cache_dir, sizeof(cache_dir), "%s", sound->dir);
+        cache_volume = volume;
     }
 
     order_build(sound, bms);
@@ -314,4 +326,9 @@ void el_game_sound_cache_free(void)
     cache_clear();
     el_lib_vec_free(&cache);
     el_lib_async_mutex_unlock(&cache_lock);
+}
+
+void el_game_sound_volume(int percent)
+{
+    volume = percent < 0 ? 0 : percent > VOLUME_FULL ? VOLUME_FULL : percent;
 }

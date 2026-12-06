@@ -13,6 +13,7 @@ enum {
 
 void    el_game_sfx_init(int rate);
 void    el_game_sfx_apply(void);
+void    el_game_sfx_volume(int percent);
 void    el_game_sfx_play(int id);
 void    el_game_sfx_free(void);
 

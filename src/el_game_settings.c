@@ -31,6 +31,7 @@
 #define OFFSET_MAX 500
 #define SPEED_MIN 100
 #define SPEED_MAX 4000
+#define VOLUME_MAX 100
 #define CAPTURE_GUARD 0.15
 #define MESSAGE_SEC 3.0
 #define NAME_MAX_LEN 64
@@ -65,6 +66,9 @@ enum {
     GAMEPLAY_SPEED,
     GAMEPLAY_AUDIO,
     GAMEPLAY_INPUT,
+    GAMEPLAY_VOLUME_MASTER,
+    GAMEPLAY_VOLUME_MUSIC,
+    GAMEPLAY_VOLUME_SFX,
     GAMEPLAY_COUNT,
 };
 
@@ -701,6 +705,24 @@ static int row_range(int item, struct range *r)
     if (tab == TAB_GAMEPLAY && item == GAMEPLAY_SPEED)
     {
         *r = (struct range){ &config->scroll_speed, SPEED_MIN, SPEED_MAX, 50, 250, "%d" };
+        return 1;
+    }
+
+    if (tab == TAB_GAMEPLAY && item == GAMEPLAY_VOLUME_MASTER)
+    {
+        *r = (struct range){ &config->volume_master, 0, VOLUME_MAX, 5, 20, "%d %%" };
+        return 1;
+    }
+
+    if (tab == TAB_GAMEPLAY && item == GAMEPLAY_VOLUME_MUSIC)
+    {
+        *r = (struct range){ &config->volume_music, 0, VOLUME_MAX, 5, 20, "%d %%" };
+        return 1;
+    }
+
+    if (tab == TAB_GAMEPLAY && item == GAMEPLAY_VOLUME_SFX)
+    {
+        *r = (struct range){ &config->volume_sfx, 0, VOLUME_MAX, 5, 20, "%d %%" };
         return 1;
     }
 
@@ -1613,7 +1635,7 @@ static void menu_update(void)
 
 static const char *item_label(int item)
 {
-    static const char *gameplay[GAMEPLAY_COUNT] = { "Judge offset", "Scroll speed", "Audio", "Input" };
+    static const char *gameplay[GAMEPLAY_COUNT] = { "Judge offset", "Scroll speed", "Audio", "Input", "Master volume", "Music volume", "Menu sound volume" };
     static const char *display[DISPLAY_COUNT] = { "Fullscreen", "FPS limit", "Scaling", "Show FPS", "Skin" };
 
     switch (tab)
@@ -1759,6 +1781,9 @@ static const char *row_desc(void)
         "How fast notes fall. Higher values spread the notes further apart.",
         "EXCLUSIVE: lowest delay, desktop sound plays through the game. SHARED: normal output. Needs a restart.",
         "EVDEV: reads the keyboard directly, exact key timing. WINDOW: keys from the game window, timing per frame, no device access. Needs a restart.",
+        "Volume of everything the game plays. Does not change the system volume.",
+        "Volume of the song's keysounds and background music.",
+        "Volume of the menu sounds, on top of the skin's sound effect volume.",
     };
     static const char *display[DISPLAY_COUNT] = {
         "Borderless fullscreen. F11 switches it anywhere in the game.",

@@ -17,6 +17,8 @@ static struct el_sys_audio_data **retired;
 static int retired_count;
 static int sfx_rate;
 static int64_t last_move;
+static int game_volume = 100;
+static int gain;
 
 static float wave(float x)
 {
@@ -208,15 +210,22 @@ void el_game_sfx_apply(void)
         return;
     }
 
+    gain = el_game_skin_get()->sound_volume * game_volume / 100;
+
     for (int i = 0; i < EL_GAME_SFX_COUNT; i++)
     {
         struct el_sys_audio_data *d = load(files[i]);
 
         d = d ? d : synth(i);
-        volume(d, el_game_skin_get()->sound_volume);
+        volume(d, gain);
         retire(sounds[i]);
         sounds[i] = d;
     }
+}
+
+void el_game_sfx_volume(int percent)
+{
+    game_volume = percent < 0 ? 0 : percent > 100 ? 100 : percent;
 }
 
 void el_game_sfx_init(int rate)
@@ -229,7 +238,7 @@ void el_game_sfx_play(int id)
 {
     int64_t now;
 
-    if (!sfx_rate || id < 0 || id >= EL_GAME_SFX_COUNT || !sounds[id] || el_game_skin_get()->sound_volume <= 0)
+    if (!sfx_rate || id < 0 || id >= EL_GAME_SFX_COUNT || !sounds[id] || gain <= 0)
     {
         return;
     }

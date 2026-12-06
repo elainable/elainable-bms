@@ -8,6 +8,8 @@
 #include "el_game_input.h"
 #include "el_game_judge.h"
 #include "el_game_select.h"
+#include "el_game_sfx.h"
+#include "el_game_sound.h"
 #include "el_game_skin.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -19,6 +21,7 @@
 
 #define DEFAULT_SPEED 800
 #define DEFAULT_SONGS "tests/assets"
+#define VOLUME_MAX 100
 
 static const char *default_keys[EL_GAME_KEYMAP_SLOTS] = {
     "LEFTSHIFT", "S", "D", "F", "SPACE", "J", "K", "L", "LEFTCTRL",
@@ -116,6 +119,9 @@ void el_game_config_default(struct el_game_config *config)
     config->exclusive = 1;
     config->gauge = EL_GAME_GAUGE_NORMAL;
     config->fps = EL_GAME_FPS_MONITOR;
+    config->volume_master = VOLUME_MAX;
+    config->volume_music = VOLUME_MAX;
+    config->volume_sfx = VOLUME_MAX;
     snprintf(config->skin, sizeof(config->skin), "%s", EL_GAME_SKIN_BUILTIN);
     config->folder_count = 1;
     snprintf(config->folders[0], sizeof(config->folders[0]), "%s", DEFAULT_SONGS);
@@ -143,6 +149,13 @@ static char *trim(char *s)
     }
 
     return s;
+}
+
+static int volume_parse(const char *value)
+{
+    int v = atoi(value);
+
+    return v < 0 ? 0 : v > VOLUME_MAX ? VOLUME_MAX : v;
 }
 
 static void config_set(struct el_game_config *config, const char *key, const char *value)
@@ -225,6 +238,18 @@ static void config_set(struct el_game_config *config, const char *key, const cha
     {
         config->show_fps = atoi(value) != 0;
     }
+    else if (!strcmp(key, "volume.master"))
+    {
+        config->volume_master = volume_parse(value);
+    }
+    else if (!strcmp(key, "volume.music"))
+    {
+        config->volume_music = volume_parse(value);
+    }
+    else if (!strcmp(key, "volume.sfx"))
+    {
+        config->volume_sfx = volume_parse(value);
+    }
     else if (!strcmp(key, "key.scratch2"))
     {
         snprintf(config->keys[EL_GAME_KEYMAP_SCRATCH_SUB], sizeof(config->keys[0]), "%s", value);
@@ -300,6 +325,9 @@ int el_game_config_save(const struct el_game_config *config)
     fprintf(f, "fps = %s\n", fps_names[config->fps]);
     fprintf(f, "scaling = %s\n", config->sharp ? "sharp" : "smooth");
     fprintf(f, "show_fps = %d\n", config->show_fps);
+    fprintf(f, "volume.master = %d\n", config->volume_master);
+    fprintf(f, "volume.music = %d\n", config->volume_music);
+    fprintf(f, "volume.sfx = %d\n", config->volume_sfx);
     fprintf(f, "skin = %s\n\n", config->skin);
 
     for (int i = 0; i < config->folder_count; i++)
@@ -335,6 +363,8 @@ void el_game_config_apply(const struct el_game_config *config)
     el_game_gui_speed(config->scroll_speed);
     el_game_gui_display(config->fps, config->sharp, config->show_fps);
     el_game_judge_gauge_type(config->gauge);
+    el_game_sound_volume(config->volume_master * config->volume_music / VOLUME_MAX);
+    el_game_sfx_volume(config->volume_master * config->volume_sfx / VOLUME_MAX);
     el_game_skin_template();
     el_game_skin_load(config->skin);
     el_game_gui_skin_apply();

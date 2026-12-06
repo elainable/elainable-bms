@@ -28,6 +28,7 @@ int     el_game_sound_done(struct el_game_sound *sound);
 void    el_game_sound_free(struct el_game_sound *sound);
 float   el_game_sound_progress(void);
 void    el_game_sound_cache_free(void);
+void    el_game_sound_volume(int percent);
 
 struct el_sys_audio_data *el_game_sound_get(struct el_game_sound *sound, int id);
 

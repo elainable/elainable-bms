@@ -29,6 +29,9 @@ struct el_game_config {
     int     fps;
     int     sharp;
     int     show_fps;
+    int     volume_master;
+    int     volume_music;
+    int     volume_sfx;
     char    skin[64];
     int     folder_count;
     char    folders[EL_GAME_CONFIG_FOLDERS][512];
