@@ -12,6 +12,7 @@
 #include "el_game_sfx.h"
 #include "el_game_bga.h"
 #include "el_game_text.h"
+#include "el_game_input.h"
 #include <raylib.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1460,6 +1461,7 @@ int el_game_gui_begin(void)
         el_game_gui_fullscreen();
     }
 
+    el_game_input_window_poll();
     cjk_reload();
 
     Camera2D camera = view_camera();

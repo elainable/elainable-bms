@@ -8,6 +8,7 @@
 #include "el_bms.h"
 #include "el_game_config.h"
 #include "el_game_gui.h"
+#include "el_game_input.h"
 #include "el_game_judge.h"
 #include "el_game_keymap.h"
 #include "el_game_play.h"
@@ -252,6 +253,14 @@ int main(int argc, char **argv)
             config.exclusive = 0;
         }
 
+        else if (!strcmp(argv[i], "--evdev"))
+        {
+            config.input = EL_GAME_INPUT_EVDEV;
+        }
+        else if (!strcmp(argv[i], "--window-input"))
+        {
+            config.input = EL_GAME_INPUT_WINDOW;
+        }
         else if (!strcmp(argv[i], "--fullscreen"))
         {
             config.fullscreen = 1;
@@ -277,7 +286,12 @@ int main(int argc, char **argv)
     signal(SIGTERM, on_signal);
 
     el_sys_input_fds fds = {0};
-    el_linux_input_keyboard_request(&fds);
+    int input = config.input;
+
+    if (input == EL_GAME_INPUT_EVDEV)
+    {
+        el_linux_input_keyboard_request(&fds);
+    }
 
     if (el_linux_root_drop())
     {
@@ -285,16 +299,21 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    if (!fds.len)
+    if (input == EL_GAME_INPUT_EVDEV && !fds.len)
     {
-        debug_info("no keyboard opened");
-        return 1;
+        debug_warn("no keyboard opened, using window input");
+        input = EL_GAME_INPUT_WINDOW;
     }
 
     session_env();
 
+    el_game_input_mode_set(input);
     el_sys_input_event_register(on_key);
-    el_sys_input_worker_init(el_linux_input_worker, &fds);
+
+    if (input == EL_GAME_INPUT_EVDEV)
+    {
+        el_sys_input_worker_init(el_linux_input_worker, &fds);
+    }
 
     el_game_gui_init();
 

@@ -5,6 +5,7 @@
 #include "el_game_settings.h"
 #include "el_game_gui.h"
 #include "el_game_keymap.h"
+#include "el_game_input.h"
 #include "el_game_skin.h"
 #include "el_lib_async.h"
 #include <ctype.h>
@@ -63,6 +64,7 @@ enum {
     GAMEPLAY_OFFSET,
     GAMEPLAY_SPEED,
     GAMEPLAY_AUDIO,
+    GAMEPLAY_INPUT,
     GAMEPLAY_COUNT,
 };
 
@@ -652,7 +654,7 @@ static int row_kind(int item)
 {
     switch (tab)
     {
-    case TAB_GAMEPLAY: return item == GAMEPLAY_AUDIO ? KIND_CHOICE : KIND_RANGE;
+    case TAB_GAMEPLAY: return item == GAMEPLAY_AUDIO || item == GAMEPLAY_INPUT ? KIND_CHOICE : KIND_RANGE;
     case TAB_DISPLAY: return item == DISPLAY_FULLSCREEN || item == DISPLAY_SHOW_FPS ? KIND_SWITCH : KIND_CHOICE;
     case TAB_KEYS: return KIND_KEY;
     case TAB_MUSIC: return item < config->folder_count ? KIND_FOLDER : KIND_ADD;
@@ -894,7 +896,11 @@ static void display_change(int item, int dir)
 
 static void choice_change(int item, int dir)
 {
-    if (tab == TAB_GAMEPLAY)
+    if (tab == TAB_GAMEPLAY && item == GAMEPLAY_INPUT)
+    {
+        config->input = config->input == EL_GAME_INPUT_WINDOW ? EL_GAME_INPUT_EVDEV : EL_GAME_INPUT_WINDOW;
+    }
+    else if (tab == TAB_GAMEPLAY)
     {
         config->exclusive = !config->exclusive;
     }
@@ -1607,7 +1613,7 @@ static void menu_update(void)
 
 static const char *item_label(int item)
 {
-    static const char *gameplay[GAMEPLAY_COUNT] = { "Judge offset", "Scroll speed", "Audio" };
+    static const char *gameplay[GAMEPLAY_COUNT] = { "Judge offset", "Scroll speed", "Audio", "Input" };
     static const char *display[DISPLAY_COUNT] = { "Fullscreen", "FPS limit", "Scaling", "Show FPS", "Skin" };
 
     switch (tab)
@@ -1682,6 +1688,11 @@ static const char *choice_value(int item)
 {
     static const char *fps_names[EL_GAME_FPS_COUNT] = { "VSync", "Monitor", "120 FPS", "144 FPS", "240 FPS", "Unlimited" };
 
+    if (tab == TAB_GAMEPLAY && item == GAMEPLAY_INPUT)
+    {
+        return config->input == EL_GAME_INPUT_WINDOW ? "Window" : "Evdev";
+    }
+
     if (tab == TAB_GAMEPLAY)
     {
         return config->exclusive ? "Exclusive" : "Shared";
@@ -1747,6 +1758,7 @@ static const char *row_desc(void)
         "Shifts the judgement timing to make up for audio and keyboard delay.",
         "How fast notes fall. Higher values spread the notes further apart.",
         "EXCLUSIVE: lowest delay, desktop sound plays through the game. SHARED: normal output. Needs a restart.",
+        "EVDEV: reads the keyboard directly, exact key timing. WINDOW: keys from the game window, timing per frame, no device access. Needs a restart.",
     };
     static const char *display[DISPLAY_COUNT] = {
         "Borderless fullscreen. F11 switches it anywhere in the game.",

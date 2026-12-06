@@ -22,6 +22,7 @@ struct el_game_config {
     int     scroll_speed;
     int     fullscreen;
     int     exclusive;
+    int     input;
     int     gauge;
     int     sort;
     int     sort_reverse;

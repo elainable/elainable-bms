@@ -5,6 +5,7 @@
 #include "el_game_config.h"
 #include "el_debug.h"
 #include "el_game_gui.h"
+#include "el_game_input.h"
 #include "el_game_judge.h"
 #include "el_game_select.h"
 #include "el_game_skin.h"
@@ -156,6 +157,10 @@ static void config_set(struct el_game_config *config, const char *key, const cha
     {
         config->scroll_speed = atoi(value);
     }
+    else if (!strcmp(key, "input"))
+    {
+        config->input = el_game_input_mode_parse(value);
+    }
     else if (!strcmp(key, "fullscreen"))
     {
         config->fullscreen = atoi(value) != 0;
@@ -288,6 +293,7 @@ int el_game_config_save(const struct el_game_config *config)
     fprintf(f, "scroll_speed = %d\n", config->scroll_speed);
     fprintf(f, "fullscreen = %d\n", config->fullscreen);
     fprintf(f, "audio = %s\n", config->exclusive ? "exclusive" : "shared");
+    fprintf(f, "input = %s\n", el_game_input_mode_name(config->input));
     fprintf(f, "gauge = %s\n", el_game_judge_gauge_key(config->gauge));
     fprintf(f, "sort = %s\n", el_game_select_sort_key(config->sort));
     fprintf(f, "sort.reverse = %d\n", config->sort_reverse);

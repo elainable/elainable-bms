@@ -118,6 +118,19 @@ int el_game_keymap_set_code(int slot, int code)
     return 0;
 }
 
+int el_game_keymap_code(const char *name)
+{
+    for (size_t i = 0; i < el_lib_arr_len(names); i++)
+    {
+        if (!strcasecmp(names[i].name, name))
+        {
+            return names[i].code;
+        }
+    }
+
+    return -1;
+}
+
 const char *el_game_keymap_code_name(int code)
 {
     for (size_t i = 0; i < el_lib_arr_len(names); i++)
