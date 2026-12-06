@@ -17,6 +17,7 @@
 #include "el_game_settings.h"
 #include "el_game_sfx.h"
 #include "el_game_bga.h"
+#include "el_game_text.h"
 #include "el_game_sound.h"
 #include "el_sound.h"
 #include <signal.h>
@@ -93,6 +94,9 @@ static int play_song(const char *file, int offset_ms, int64_t delay)
         header.title[0] = '\0';
         header.artist[0] = '\0';
     }
+
+    el_game_text_utf8(header.title, sizeof(header.title));
+    el_game_text_utf8(header.artist, sizeof(header.artist));
 
     int failed = el_game_play_load_start(file, RATE);
 

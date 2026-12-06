@@ -8,6 +8,7 @@
 #include "el_game_result.h"
 #include "el_game_sfx.h"
 #include "el_game_skin.h"
+#include "el_game_text.h"
 #include "el_lib_async.h"
 #include "el_lib_vec.h"
 #include <ctype.h>
@@ -307,6 +308,16 @@ void el_game_select_sort_get(int *mode, int *reverse)
     *reverse = sort_reverse;
 }
 
+static void header_utf8(struct el_bms_header *h)
+{
+    el_game_text_utf8(h->title, sizeof(h->title));
+    el_game_text_utf8(h->artist, sizeof(h->artist));
+    el_game_text_utf8(h->genre, sizeof(h->genre));
+    el_game_gui_text_prepare(h->title);
+    el_game_gui_text_prepare(h->artist);
+    el_game_gui_text_prepare(h->genre);
+}
+
 static void folder_next(void)
 {
     while (folder_next_index < folder_count && el_bms_library_done())
@@ -315,6 +326,7 @@ static void folder_next(void)
 
         for (size_t i = 0; !el_bms_library_get(i, &h); i++)
         {
+            header_utf8(&h);
             el_lib_vec_push(&finished, h);
         }
 
@@ -627,6 +639,7 @@ static void songs_sync(void)
 
         if (!el_bms_library_get(i, &h))
         {
+            header_utf8(&h);
             el_lib_vec_push(&library, h);
         }
     }

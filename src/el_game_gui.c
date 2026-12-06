@@ -11,8 +11,11 @@
 #include "el_game_skin.h"
 #include "el_game_sfx.h"
 #include "el_game_bga.h"
+#include "el_game_text.h"
 #include <raylib.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #define WIDTH 1280
 #define HEIGHT 720
@@ -21,6 +24,7 @@
 #define GAUGE_SEGMENTS 50
 #define INFO_GAP 110
 #define FONT_SIZE 96
+#define CJK_SIZE 64
 
 static el_lib_async_atomic lane_down[EL_GAME_GUI_LANES];
 static int scroll_speed = SCROLL_SPEED;
@@ -33,8 +37,21 @@ static const struct el_bms *chart;
 static int chart_rate;
 static size_t chart_first;
 
+static char chart_title[256];
+static char chart_artist[256];
 static Font font;
 static int font_loaded;
+static Font cjk;
+static int cjk_loaded;
+static unsigned char *cjk_data;
+static int cjk_size;
+static int cjk_tried;
+static int *cjk_cps;
+static int cjk_count;
+static int cjk_cap;
+static int cjk_dirty;
+static double cjk_time;
+static unsigned char cjk_seen[0x110000 / 8];
 static Texture2D textures[EL_GAME_SKIN_FILES];
 
 static int texture_ready(int file);
@@ -105,25 +122,114 @@ static void digits_draw(int value, float x, float y, float h, Color tint)
     }
 }
 
+static int latin(int cp)
+{
+    return (cp >= 32 && cp < 127) || (cp >= 160 && cp < 384) || (cp >= 0x2000 && cp < 0x2070);
+}
+
+void el_game_gui_text_prepare(const char *text)
+{
+    for (const char *p = text; p && *p;)
+    {
+        int bytes = 0;
+        int cp = GetCodepointNext(p, &bytes);
+
+        p += bytes > 0 ? bytes : 1;
+
+        if (latin(cp) || cp < 32 || cp >= 0x110000 || cjk_seen[cp / 8] & (1 << (cp % 8)))
+        {
+            continue;
+        }
+
+        if (cjk_count == cjk_cap)
+        {
+            int next = cjk_cap ? cjk_cap * 2 : 256;
+            int *grown = realloc(cjk_cps, (size_t)next * sizeof(*cjk_cps));
+
+            if (!grown)
+            {
+                return;
+            }
+
+            cjk_cps = grown;
+            cjk_cap = next;
+        }
+
+        cjk_seen[cp / 8] |= (unsigned char)(1 << (cp % 8));
+        cjk_cps[cjk_count++] = cp;
+        cjk_dirty = 1;
+    }
+}
+
+static int font_has(const Font *f, int cp)
+{
+    return f->glyphs && f->glyphs[GetGlyphIndex(*f, cp)].value == cp;
+}
+
+static Font glyph_font(int cp)
+{
+    if (font_loaded && (latin(cp) || font_has(&font, cp)))
+    {
+        return font;
+    }
+
+    if (cjk_loaded && font_has(&cjk, cp))
+    {
+        return cjk;
+    }
+
+    return font_loaded ? font : GetFontDefault();
+}
+
+static float text_run(const char *text, float x, float y, int size, Color color, int draw)
+{
+    float start = x;
+
+    for (const char *p = text; p && *p;)
+    {
+        int bytes = 0;
+        int cp = GetCodepointNext(p, &bytes);
+        Font f = glyph_font(cp);
+        int gi = GetGlyphIndex(f, cp);
+        float scale = (float)size / (float)f.baseSize;
+        float advance = f.glyphs[gi].advanceX ? (float)f.glyphs[gi].advanceX : f.recs[gi].width;
+
+        p += bytes > 0 ? bytes : 1;
+
+        if (draw && cp != ' ' && cp != '\t')
+        {
+            DrawTextCodepoint(f, cp, (Vector2){ x, y }, (float)size, color);
+        }
+
+        x += advance * scale + (font_loaded || cjk_loaded ? 1.0f : (float)size / 10);
+    }
+
+    return x - start;
+}
+
 void el_game_gui_text(const char *text, int x, int y, int size, Color color)
 {
-    if (font_loaded)
+    el_game_gui_text_prepare(text);
+
+    if (!font_loaded && !cjk_loaded)
     {
-        DrawTextEx(font, text, (Vector2){ (float)x, (float)y }, (float)size, 1.0f, color);
+        DrawText(text, x, y, size, color);
         return;
     }
 
-    DrawText(text, x, y, size, color);
+    text_run(text, (float)x, (float)y, size, color, 1);
 }
 
 int el_game_gui_text_width(const char *text, int size)
 {
-    if (font_loaded)
+    el_game_gui_text_prepare(text);
+
+    if (!font_loaded && !cjk_loaded)
     {
-        return (int)MeasureTextEx(font, text, (float)size, 1.0f).x;
+        return MeasureText(text, size);
     }
 
-    return MeasureText(text, size);
+    return (int)text_run(text, 0, 0, size, BLANK, 0);
 }
 
 static int lane_width(int lane)
@@ -915,8 +1021,8 @@ static void info_bga_draw(int64_t now)
     int x = (int)area.x;
     int y = (int)(area.y + area.height + 16);
 
-    el_game_gui_text(chart->title, x, 40, 24, RAYWHITE);
-    el_game_gui_text(chart->artist, x, 72, 18, GRAY);
+    el_game_gui_text(chart_title, x, 40, 24, RAYWHITE);
+    el_game_gui_text(chart_artist, x, 72, 18, GRAY);
     bga_draw(now);
 
     for (int j = EL_JUDGE_PGREAT; j < EL_JUDGE_COUNT; j++)
@@ -962,8 +1068,8 @@ static void info_draw(int64_t now)
         return;
     }
 
-    el_game_gui_text(chart->title, x, 140, 24, RAYWHITE);
-    el_game_gui_text(chart->artist, x, 170, 20, GRAY);
+    el_game_gui_text(chart_title, x, 140, 24, RAYWHITE);
+    el_game_gui_text(chart_artist, x, 170, 20, GRAY);
     el_game_gui_text(TextFormat("time %.2f s  notes %zu", (double)now / chart_rate, chart->notes.len), x, 210, 20, GRAY);
     score_draw();
 }
@@ -1019,18 +1125,125 @@ static const char *system_font(void)
 
 static void font_load(const char *path)
 {
+    static int codepoints[95 + 224 + 112];
+    int count = 0;
+
     if (!path || !path[0] || !FileExists(path))
     {
         return;
     }
 
-    font = LoadFontEx(path, FONT_SIZE, NULL, 0);
+    for (int cp = 0; cp < 0x2070 && count < (int)(sizeof(codepoints) / sizeof(codepoints[0])); cp++)
+    {
+        if (latin(cp))
+        {
+            codepoints[count++] = cp;
+        }
+    }
+
+    font = LoadFontEx(path, FONT_SIZE, codepoints, count);
     font_loaded = font.texture.id != 0 && font.glyphCount > 0;
 
     if (font_loaded)
     {
         GenTextureMipmaps(&font.texture);
         SetTextureFilter(font.texture, TEXTURE_FILTER_TRILINEAR);
+    }
+}
+
+static const char *cjk_font_path(void)
+{
+    static char path[1024];
+    FILE *p;
+
+    if (path[0])
+    {
+        return path;
+    }
+
+    p = popen("fc-match -f '%{file}' 'sans-serif:lang=ja' 2>/dev/null", "r");
+
+    if (p)
+    {
+        if (!fgets(path, sizeof(path), p))
+        {
+            path[0] = '\0';
+        }
+
+        pclose(p);
+    }
+
+    return path;
+}
+
+static unsigned be32(const unsigned char *p)
+{
+    return (unsigned)p[0] << 24 | (unsigned)p[1] << 16 | (unsigned)p[2] << 8 | p[3];
+}
+
+static void cjk_open(void)
+{
+    const char *path;
+
+    if (cjk_tried)
+    {
+        return;
+    }
+
+    cjk_tried = 1;
+    path = cjk_font_path();
+
+    if (!path[0] || !FileExists(path) || !(cjk_data = LoadFileData(path, &cjk_size)))
+    {
+        debug_warn("font: no CJK font found, titles in Japanese or Korean show as boxes");
+        return;
+    }
+
+    if (cjk_size > 16 && !memcmp(cjk_data, "ttcf", 4))
+    {
+        unsigned offset = be32(cjk_data + 12);
+        unsigned tables = offset + 6 < (unsigned)cjk_size ? (unsigned)cjk_data[offset + 4] << 8 | cjk_data[offset + 5] : 0;
+        unsigned directory = 12 + 16 * tables;
+
+        if (!tables || offset + directory > (unsigned)cjk_size)
+        {
+            UnloadFileData(cjk_data);
+            cjk_data = NULL;
+            return;
+        }
+
+        memmove(cjk_data, cjk_data + offset, directory);
+    }
+}
+
+static void cjk_reload(void)
+{
+    if (!cjk_dirty || GetTime() - cjk_time < 0.1)
+    {
+        return;
+    }
+
+    cjk_open();
+    cjk_dirty = 0;
+    cjk_time = GetTime();
+
+    if (!cjk_data || !cjk_count)
+    {
+        return;
+    }
+
+    if (cjk_loaded)
+    {
+        UnloadFont(cjk);
+    }
+
+    cjk = LoadFontFromMemory(".otf", cjk_data, cjk_size, CJK_SIZE, cjk_cps, cjk_count);
+    cjk_loaded = cjk.texture.id != 0 && cjk.glyphCount > 0;
+
+    if (cjk_loaded)
+    {
+        GenTextureMipmaps(&cjk.texture);
+        SetTextureFilter(cjk.texture, TEXTURE_FILTER_TRILINEAR);
     }
 }
 
@@ -1174,6 +1387,20 @@ void el_game_gui_init(void)
 void el_game_gui_free(void)
 {
     textures_free();
+
+    if (cjk_loaded)
+    {
+        UnloadFont(cjk);
+        cjk_loaded = 0;
+    }
+
+    UnloadFileData(cjk_data);
+    cjk_data = NULL;
+    free(cjk_cps);
+    cjk_cps = NULL;
+    cjk_count = 0;
+    cjk_cap = 0;
+    memset(cjk_seen, 0, sizeof(cjk_seen));
     CloseWindow();
 }
 
@@ -1189,6 +1416,11 @@ int el_game_gui_is_fullscreen(void)
 
 void el_game_gui_chart(const struct el_bms *bms, int rate)
 {
+    snprintf(chart_title, sizeof(chart_title), "%s", bms ? bms->title : "");
+    snprintf(chart_artist, sizeof(chart_artist), "%s", bms ? bms->artist : "");
+    el_game_text_utf8(chart_title, sizeof(chart_title));
+    el_game_text_utf8(chart_artist, sizeof(chart_artist));
+
     chart = bms;
     chart_rate = rate;
     chart_first = 0;
@@ -1227,6 +1459,8 @@ int el_game_gui_begin(void)
     {
         el_game_gui_fullscreen();
     }
+
+    cjk_reload();
 
     Camera2D camera = view_camera();
 

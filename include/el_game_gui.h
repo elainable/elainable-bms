@@ -31,6 +31,7 @@ void    el_game_gui_display(int fps, int sharp, int fps_shown);
 void    el_game_gui_skin_apply(void);
 void    el_game_gui_text(const char *text, int x, int y, int size, Color color);
 int     el_game_gui_text_width(const char *text, int size);
+void    el_game_gui_text_prepare(const char *text);
 Vector2 el_game_gui_mouse(void);
 Color   el_game_gui_judge_color(int judge);
 int     el_game_gui_skin_image(int file, Rectangle dst, Color tint);

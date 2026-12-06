@@ -3,6 +3,7 @@
 #define _DEFAULT_SOURCE
 
 #include "el_game_sound.h"
+#include "el_game_text.h"
 #include "el_atd.h"
 #include "el_debug.h"
 #include "el_lib_arr.h"
@@ -52,7 +53,12 @@ static int sound_path(char *out, size_t size, const char *dir, const char *name)
         }
     }
 
-    return 1;
+    char converted[512];
+
+    snprintf(converted, sizeof(converted), "%s", name);
+    el_game_text_utf8(converted, sizeof(converted));
+
+    return strcmp(converted, name) ? sound_path(out, size, dir, converted) : 1;
 }
 
 static struct el_audio_data *sound_load(const char *dir, const char *name, int rate)

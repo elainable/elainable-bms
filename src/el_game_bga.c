@@ -3,6 +3,7 @@
 #define _DEFAULT_SOURCE
 
 #include "el_game_bga.h"
+#include "el_game_text.h"
 #include "el_bms_parser.h"
 #include "el_debug.h"
 #include "el_lib_async.h"
@@ -223,7 +224,12 @@ static int image_path(char *out, size_t size, const char *name)
         }
     }
 
-    return 1;
+    char converted[512];
+
+    snprintf(converted, sizeof(converted), "%s", name);
+    el_game_text_utf8(converted, sizeof(converted));
+
+    return strcmp(converted, name) ? image_path(out, size, converted) : 1;
 }
 
 static int is_video(const char *name)
