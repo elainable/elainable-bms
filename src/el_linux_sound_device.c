@@ -2,8 +2,11 @@
 
 #include "el_debug.h"
 #include "el_linux.h"
-#include <alsa/asoundlib.h>
+#include "el_linux_snd.h"
+#include <stdio.h>
 #include <string.h>
+
+#define DRIVER_HOPS 3
 
 static char el_linux_sound_device_id[64] = "default";
 static int el_linux_sound_device_ready = 0;
@@ -46,114 +49,99 @@ int el_linux_sound_device_set(const char *id)
     return 0;
 }
 
+static void device_add(const struct el_linux_snd_device *device, void *user)
+{
+    el_linux_sound_devices *out = user;
+    struct el_linux_sound_device d;
+
+    snprintf(d.id, sizeof(d.id), "hw:CARD=%s,DEV=%d", device->card_id, device->device);
+    snprintf(d.name, sizeof(d.name), "%s - %s", device->card_name, device->pcm_name);
+
+    debug_info("loaded sound device: %s", d.name);
+
+    el_lib_vec_push(out, d);
+}
+
 int el_linux_sound_devices_init(el_linux_sound_devices *out)
 {
-    snd_ctl_card_info_t *card_info;
-    snd_pcm_info_t *pcm_info;
-
-    int card_id = -1;
-
-    snd_ctl_card_info_alloca(&card_info);
-    snd_pcm_info_alloca(&pcm_info);
-
     struct el_linux_sound_device def = {
         "default",
         "System default (shared)"
     };
+
     el_lib_vec_push(out, def);
+    el_linux_snd_devices(device_add, out);
 
-    while (snd_card_next(&card_id) == 0 && card_id >= 0)
+    return 0;
+}
+
+static int node_inspect(const char *node, char *card, size_t size, int *dev, int *driver)
+{
+    char cmd[128];
+    char line[256];
+
+    snprintf(cmd, sizeof(cmd), "wpctl inspect %s 2>/dev/null", node);
+
+    FILE *p = popen(cmd, "r");
+
+    if (!p)
     {
-        char ctl_name[16];
-        snd_ctl_t *ctl;
-        int dev = -1;
-
-        snprintf(ctl_name, sizeof(ctl_name), "hw:%d", card_id);
-
-        if (snd_ctl_open(&ctl, ctl_name, 0) < 0)
-        {
-            debug_warn("failed open sound device: %s", ctl_name);
-            continue;
-        }
-
-        if (snd_ctl_card_info(ctl, card_info) < 0)
-        {
-            debug_warn("failed get info sound device: %s", ctl_name);
-            snd_ctl_close(ctl);
-            continue;
-        }
-
-        while (snd_ctl_pcm_next_device(ctl, &dev) == 0 && dev >= 0)
-        {
-            struct el_linux_sound_device d;
-
-            snd_pcm_info_set_device(pcm_info, dev);
-            snd_pcm_info_set_subdevice(pcm_info, 0);
-            snd_pcm_info_set_stream(pcm_info, SND_PCM_STREAM_PLAYBACK);
-
-            if (snd_ctl_pcm_info(ctl, pcm_info) < 0)
-            {
-                debug_warn("failed pcm info: %s", ctl_name);
-                continue;
-            }
-
-            snprintf(
-                d.id,
-                sizeof(d.id),
-                "hw:CARD=%s,DEV=%d",
-                snd_ctl_card_info_get_id(card_info),
-                dev
-            );
-            snprintf(
-                d.name,
-                sizeof(d.name),
-                "%s - %s",
-                snd_ctl_card_info_get_name(card_info),
-                snd_pcm_info_get_name(pcm_info)
-             );
-
-            debug_info("loaded sound device: %s", d.name);
-
-            el_lib_vec_push(out, d);
-        }
-
-        snd_ctl_close(ctl);
+        return 1;
     }
+
+    card[0] = '\0';
+    *dev = -1;
+    *driver = -1;
+
+    while (fgets(line, sizeof(line), p))
+    {
+        char value[64];
+
+        if (sscanf(line, " alsa.id = \"%63[^\"]\"", value) == 1)
+        {
+            snprintf(card, size, "%s", value);
+        }
+
+        sscanf(line, " alsa.device = \"%d\"", dev);
+        sscanf(line, " node.driver-id = \"%d\"", driver);
+    }
+
+    pclose(p);
 
     return 0;
 }
 
 int el_linux_sound_default_hw(char *out, size_t size)
 {
-    FILE *p = popen("wpctl inspect @DEFAULT_AUDIO_SINK@ 2>/dev/null", "r");
+    char node[32] = "@DEFAULT_AUDIO_SINK@";
+    char card[64];
+    int dev;
+    int driver;
 
-    if (!p)
+    for (int hop = 0; hop < DRIVER_HOPS; hop++)
     {
-        debug_warn("not found default sound device");
-        return 1;
+        if (node_inspect(node, card, sizeof(card), &dev, &driver))
+        {
+            break;
+        }
+
+        if (card[0] && dev >= 0)
+        {
+            snprintf(out, size, "hw:CARD=%s,DEV=%d", card, dev);
+            debug_info("default sound card: %s, device %d (node %s)", card, dev, node);
+            return 0;
+        }
+
+        if (driver < 0)
+        {
+            break;
+        }
+
+        snprintf(node, sizeof(node), "%d", driver);
     }
 
-    char line[256];
-    char card[64] = "";
-    int dev = -1;
+    debug_warn("default sound card not found");
 
-    while (fgets(line, sizeof(line), p))
-    {
-        sscanf(line, " alsa.id = \"%63[^\"]\"", card);
-        sscanf(line, " alsa.device = \"%d\"", &dev);
-    }
-
-    pclose(p);
-
-    if (!card[0] || dev < 0)
-    {
-        return 1;
-    }
-
-    snprintf(out, size, "hw:CARD=%s,DEV=%d", card, dev);
-    debug_info("default sound car is: %s", card);
-    debug_info("default sound device is: %d", dev);
-
-    return 0;
+    return 1;
 }
 

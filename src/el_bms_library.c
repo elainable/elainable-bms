@@ -1,5 +1,3 @@
-// made by Claude
-
 #define _DEFAULT_SOURCE
 
 #include "el_bms.h"

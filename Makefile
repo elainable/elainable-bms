@@ -11,18 +11,35 @@ SOURCES = $(wildcard src/*.c)
 TESTS = $(wildcard tests/*.c)
 
 TARGET = elainable-bms
+PROGRAM = elainable-bms-input
+PROGRAM_SOURCES = src/el_linux_input_program.c src/el_linux_input_events.c src/el_linux_input_keyboard.c src/el_linux_input_fds.c src/el_linux_input_share.c
+
+BUILD = build
+RELEASE_CC = gcc
+RELEASE_CFLAGS = -std=gnu99 -O2 -Wall -Wextra -Iinclude $(shell pkg-config --cflags $(PKGS)) $(DEFINES)
 
 LDLIBS = $(shell pkg-config --libs $(PKGS))
 
-SUDO = $(if $(SUDO_UID),,sudo -E)
-
-.PHONY: all run clean install test-run test-linux-input test-linux-sound-device test-linux-sound-adjust test-atd test-sound test-schedule test-linux-audio test-audio-with-scheduler test-audio-bench test-latency test-bms test-bms-library test-lib-async test-lib-arr
+.PHONY: all run release release-dev clean install test-run test-linux-input test-linux-sound-device test-linux-sound-adjust test-atd test-sound test-schedule test-linux-audio test-audio-with-scheduler test-audio-bench test-latency test-bms test-bms-library test-lib-async test-lib-arr
 all:
 	@printf '%s\n' -xc -std=c99 $(BASE_CFLAGS) > compile_flags.txt
 	@$(CC) $(CFLAGS) $(SOURCES) -o $(TARGET) $(LDLIBS)
+	@$(CC) $(CFLAGS) -DEL_INPUT_PROGRAM $(PROGRAM_SOURCES) -o $(PROGRAM)
 
 run: all
-	@trap 'rm -f $(TARGET)' EXIT; $(SUDO) ./$(TARGET) $(ARGS) "$(FILE)"
+	@trap 'rm -f $(TARGET) $(PROGRAM)' EXIT; ./$(TARGET) $(ARGS) "$(FILE)"
+
+release:
+	@mkdir -p $(BUILD)/release
+	@$(RELEASE_CC) $(RELEASE_CFLAGS) -s $(SOURCES) -o $(BUILD)/release/$(TARGET) $(LDLIBS)
+	@$(RELEASE_CC) $(RELEASE_CFLAGS) -s -DEL_INPUT_PROGRAM $(PROGRAM_SOURCES) -o $(BUILD)/release/$(PROGRAM)
+	@echo "built $(BUILD)/release"
+
+release-dev:
+	@mkdir -p $(BUILD)/release-dev
+	@$(RELEASE_CC) $(RELEASE_CFLAGS) -g -DEL_DEBUG $(SOURCES) -o $(BUILD)/release-dev/$(TARGET) $(LDLIBS)
+	@$(RELEASE_CC) $(RELEASE_CFLAGS) -g -DEL_DEBUG -DEL_INPUT_PROGRAM $(PROGRAM_SOURCES) -o $(BUILD)/release-dev/$(PROGRAM)
+	@echo "built $(BUILD)/release-dev"
 
 test-run:
 	@printf '%s\n' -xc -std=c99 $(BASE_CFLAGS) > compile_flags.txt

@@ -70,3 +70,8 @@ If:
   PathMatch: tests/el_test_lib_arr\.c
 CompileFlags:
   Add: [-DEL_TEST_LIB_ARR]
+---
+If:
+  PathMatch: src/el_linux_input_program\.c
+CompileFlags:
+  Add: [-DEL_INPUT_PROGRAM]

@@ -1,5 +1,6 @@
 #include "el_linux.h"
 #include "el_linux_pipewire_node.h"
+#include "el_linux_pw.h"
 
 static struct el_audio_ring mix;
 static struct el_linux_pipewire_stream game;
@@ -9,15 +10,15 @@ void el_linux_pipewire_game_create(struct el_linux_pipewire_ctx *ctx, unsigned i
 {
     struct el_linux_pipewire_stream_config config = {
         .name = EL_PIPEWIRE_GAME,
-        .props = pw_properties_new(
-            PW_KEY_MEDIA_TYPE, "Audio",
-            PW_KEY_MEDIA_CATEGORY, "Playback",
-            PW_KEY_MEDIA_ROLE, "Game",
-            PW_KEY_NODE_NAME, EL_PIPEWIRE_GAME,
-            PW_KEY_NODE_DESCRIPTION, "Elainable BMS Game",
-            PW_KEY_TARGET_OBJECT, EL_PIPEWIRE_SINK,
-            "node.dont-move", "true",
-            PW_KEY_NODE_DONT_RECONNECT, "true",
+        .props = el_linux_pw_props(
+            EL_LINUX_PW_KEY_MEDIA_TYPE,          "Audio",
+            EL_LINUX_PW_KEY_MEDIA_CATEGORY,      "Playback",
+            EL_LINUX_PW_KEY_MEDIA_ROLE,          "Game",
+            EL_LINUX_PW_KEY_NODE_NAME,           EL_PIPEWIRE_GAME,
+            EL_LINUX_PW_KEY_NODE_DESCRIPTION,    "Elainable BMS Game",
+            EL_LINUX_PW_KEY_TARGET_OBJECT,       EL_PIPEWIRE_SINK,
+            EL_LINUX_PW_KEY_NODE_DONT_MOVE,      "true",
+            EL_LINUX_PW_KEY_NODE_DONT_RECONNECT, "true",
             NULL),
         .ring = &mix,
         .rate = rate,

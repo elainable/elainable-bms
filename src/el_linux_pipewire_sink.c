@@ -1,29 +1,29 @@
 #include "el_linux.h"
 #include "el_linux_pipewire_node.h"
+#include "el_linux_pw.h"
 
 static struct el_linux_pipewire_ctx ctx;
-static struct pw_proxy *sink;
+static struct el_linux_pw_object *sink;
 
 static void sink_create(void)
 {
-    struct pw_properties *p = pw_properties_new(
-        "factory.name", "support.null-audio-sink",
-        PW_KEY_NODE_NAME, EL_PIPEWIRE_SINK,
-        PW_KEY_NODE_DESCRIPTION, "Elainable BMS",
-        PW_KEY_MEDIA_CLASS, "Audio/Sink",
-        PW_KEY_PRIORITY_SESSION, "2000",
-        PW_KEY_OBJECT_LINGER, "false",
-        "audio.position", "FL,FR",
-        "monitor.channel-volumes", "true",
+    struct el_linux_pw_props *p = el_linux_pw_props(
+        EL_LINUX_PW_KEY_FACTORY_NAME,            "support.null-audio-sink",
+        EL_LINUX_PW_KEY_NODE_NAME,               EL_PIPEWIRE_SINK,
+        EL_LINUX_PW_KEY_NODE_DESCRIPTION,        "Elainable BMS",
+        EL_LINUX_PW_KEY_MEDIA_CLASS,             "Audio/Sink",
+        EL_LINUX_PW_KEY_PRIORITY_SESSION,        "2000",
+        EL_LINUX_PW_KEY_OBJECT_LINGER,           "false",
+        EL_LINUX_PW_KEY_AUDIO_POSITION,          "FL,FR",
+        EL_LINUX_PW_KEY_MONITOR_CHANNEL_VOLUMES, "true",
         NULL);
 
-    sink = pw_core_create_object(ctx.core, "adapter", PW_TYPE_INTERFACE_Node, PW_VERSION_NODE, &p->dict, 0);
-    pw_properties_free(p);
+    sink = el_linux_pw_node_create(ctx.pw, p);
 }
 
 int el_linux_pipewire_open(unsigned int rate, unsigned int channels)
 {
-    if (ctx.loop)
+    if (ctx.pw)
     {
         return 0;
     }
@@ -33,7 +33,7 @@ int el_linux_pipewire_open(unsigned int rate, unsigned int channels)
         return 1;
     }
 
-    el_linux_pipewire_link_init(ctx.core);
+    el_linux_pipewire_link_init(ctx.pw);
     sink_create();
     el_linux_pipewire_capture_create(&ctx, rate, channels);
     el_linux_pipewire_game_create(&ctx, rate, channels);
@@ -49,7 +49,7 @@ int el_linux_pipewire_open(unsigned int rate, unsigned int channels)
 
 void el_linux_pipewire_close(void)
 {
-    if (!ctx.loop)
+    if (!ctx.pw)
     {
         return;
     }
@@ -59,11 +59,8 @@ void el_linux_pipewire_close(void)
     el_linux_pipewire_capture_free();
     el_linux_pipewire_game_free();
 
-    if (sink)
-    {
-        pw_proxy_destroy(sink);
-        sink = NULL;
-    }
+    el_linux_pw_object_destroy(sink);
+    sink = NULL;
 
     el_linux_pipewire_link_free();
     el_linux_pipewire_ctx_free(&ctx);

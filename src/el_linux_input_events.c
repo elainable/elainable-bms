@@ -23,7 +23,7 @@ int el_linux_input_events_get(el_input_fds *out)
     struct dirent *entry;
     while ((entry = readdir(dev_input)))
     {
-        char path[32];
+        char path[sizeof(LINUX_DEV_INPUT) + sizeof(entry->d_name) + 1];
         int fd;
 
         if (strncmp(entry->d_name, "event", 5))

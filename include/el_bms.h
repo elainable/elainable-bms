@@ -1,5 +1,3 @@
-// made by Claude
-
 #ifndef EL_BMS_H
 #define EL_BMS_H
 

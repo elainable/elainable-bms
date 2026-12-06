@@ -33,6 +33,7 @@ int     el_lib_async_wait(struct el_lib_async *task);
 
 int     el_lib_async_cores(void);
 void    el_lib_async_for(int count, el_lib_async_each_fn fn, void *arg);
+void    el_lib_async_for_n(int count, int workers, el_lib_async_each_fn fn, void *arg);
 
 void    el_lib_async_mutex_lock(struct el_lib_async_mutex *mutex);
 int     el_lib_async_mutex_try(struct el_lib_async_mutex *mutex);

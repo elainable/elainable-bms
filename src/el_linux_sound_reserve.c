@@ -2,7 +2,7 @@
 
 #include "el_debug.h"
 #include "el_linux.h"
-#include <alsa/asoundlib.h>
+#include "el_linux_snd.h"
 #include <signal.h>
 #include <stdio.h>
 #include <sys/prctl.h>
@@ -47,16 +47,7 @@ static pid_t reserve_spawn(const char *name)
 
 static int reserve_ready(const char *device)
 {
-    snd_pcm_t *pcm;
-
-    if (snd_pcm_open(&pcm, device, SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK))
-    {
-        return 0;
-    }
-
-    snd_pcm_close(pcm);
-
-    return 1;
+    return el_linux_snd_probe(device);
 }
 
 static int reserve_wait(const char *device)
@@ -94,7 +85,7 @@ int el_linux_sound_alsa_setup(void)
     }
 
     snprintf(device, sizeof(device), "plug%s", hw);
-    snprintf(name, sizeof(name), "Audio%d", snd_card_get_index(card));
+    snprintf(name, sizeof(name), "Audio%d", el_linux_snd_card_index(card));
 
     if (el_linux_pipewire_open(MIX_RATE, MIX_CHANNELS))
     {
@@ -102,6 +93,7 @@ int el_linux_sound_alsa_setup(void)
     }
 
     el_linux_pipewire_default_hold();
+
     reserve_pid = reserve_spawn(name);
 
     if (reserve_pid <= 0)
@@ -120,6 +112,7 @@ int el_linux_sound_alsa_setup(void)
     }
 
     el_linux_pipewire_default_moved(1);
+
     el_linux_sound_device_set(device);
     debug_info("alsa setup: %s reserved (%s)", device, name);
 
@@ -142,6 +135,7 @@ void el_linux_sound_alsa_release(void)
         reserve_pid = 0;
 
         el_linux_pipewire_default_moved(0);
+
         debug_info("alsa setup: released");
     }
 

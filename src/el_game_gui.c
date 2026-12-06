@@ -222,6 +222,7 @@ void el_game_gui_init(void)
 {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE);
     InitWindow(WIDTH, HEIGHT, "elainable-bms");
+    SetExitKey(KEY_NULL);
     SetTargetFPS(GetMonitorRefreshRate(GetCurrentMonitor()));
     target = LoadRenderTexture(WIDTH, HEIGHT);
     SetTextureFilter(target.texture, TEXTURE_FILTER_BILINEAR);
@@ -265,11 +266,11 @@ static void loading_draw(float progress, const char *title)
     }
 }
 
-int el_game_gui_loading(float progress, const char *title)
+int el_game_gui_begin(void)
 {
     if (WindowShouldClose())
     {
-        return 0;
+        return EL_GAME_GUI_QUIT;
     }
 
     if (IsKeyPressed(KEY_F11))
@@ -279,43 +280,51 @@ int el_game_gui_loading(float progress, const char *title)
 
     BeginTextureMode(target);
     ClearBackground(BLACK);
-    loading_draw(progress, title);
+
+    return IsKeyPressed(KEY_ESCAPE) ? EL_GAME_GUI_BACK : EL_GAME_GUI_CONTINUE;
+}
+
+void el_game_gui_end(void)
+{
     EndTextureMode();
 
     BeginDrawing();
     ClearBackground(BLACK);
     target_draw();
     EndDrawing();
+}
 
-    return 1;
+int el_game_gui_loading(float progress, const char *title)
+{
+    int state = el_game_gui_begin();
+
+    if (state == EL_GAME_GUI_QUIT)
+    {
+        return state;
+    }
+
+    loading_draw(progress, title);
+    el_game_gui_end();
+
+    return state;
 }
 
 int el_game_gui_frame(int64_t now)
 {
-    if (WindowShouldClose())
+    int state = el_game_gui_begin();
+
+    if (state == EL_GAME_GUI_QUIT)
     {
-        return 0;
+        return state;
     }
 
-    if (IsKeyPressed(KEY_F11))
-    {
-        el_game_gui_fullscreen();
-    }
-
-    BeginTextureMode(target);
-    ClearBackground(BLACK);
     lanes_draw();
     notes_draw(now);
     judge_draw(now);
     info_draw(now);
-    EndTextureMode();
+    el_game_gui_end();
 
-    BeginDrawing();
-    ClearBackground(BLACK);
-    target_draw();
-    EndDrawing();
-
-    return 1;
+    return state;
 }
 
 void el_game_gui_lane(int lane, int pressed)

@@ -1,5 +1,3 @@
-// made by Claude
-
 #ifdef EL_TEST_BMS
 
 #include "el_bms.h"

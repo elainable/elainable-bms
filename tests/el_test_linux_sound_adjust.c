@@ -2,7 +2,7 @@
 #ifdef EL_TEST_LINUX_SOUND_ADJUST
 
 #include "el_linux.h"
-#include <alsa/asoundlib.h>
+#include "el_linux_snd.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -36,8 +36,8 @@ int main(void)
         printf("min: period %lu (%.2f ms)\n", min, min * 1000.0 / sound_chunk.rate);
     }
 
-    snd_pcm_t *pcm;
-    if (snd_pcm_open(&pcm, device, SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK) < 0)
+    void *pcm;
+    if (el_linux_snd_open(&pcm, device, 1))
     {
         printf("can not open %s\n", device);
         return 1;
@@ -46,7 +46,7 @@ int main(void)
     if (el_linux_sound_chunk_apply(pcm, &sound_chunk))
     {
         printf("adjust failed\n");
-        snd_pcm_close(pcm);
+        el_linux_snd_close(pcm, 0);
         return 1;
     }
 
@@ -54,7 +54,7 @@ int main(void)
            sound_chunk.rate, sound_chunk.channels, sound_chunk.period, sound_chunk.periods, sound_chunk.period * sound_chunk.periods,
            sound_chunk.period * sound_chunk.periods * 1000.0 / sound_chunk.rate);
 
-    snd_pcm_close(pcm);
+    el_linux_snd_close(pcm, 0);
 
     return 0;
 }

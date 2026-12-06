@@ -17,16 +17,9 @@ static int has_key(const unsigned long *keys, int key)
     return (keys[index] >> shift) & 1;
 }
 
-static int is_keyboard(int fd)
+static int has_range(const unsigned long *keys, int first, int last)
 {
-    unsigned long keys[KEY_CNT / (sizeof(unsigned int) * 8) + 1] = {0};
-
-    if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys) < 0)
-    {
-        return 0;
-    }
-
-    for (int key = KEY_ESC; key <= KEY_D; key++)
+    for (int key = first; key <= last; key++)
     {
         if (!has_key(keys, key))
         {
@@ -35,6 +28,20 @@ static int is_keyboard(int fd)
     }
 
     return 1;
+}
+
+static int is_keyboard(int fd)
+{
+    unsigned long keys[KEY_CNT / (sizeof(unsigned long) * 8) + 1] = {0};
+
+    if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys) < 0)
+    {
+        return 0;
+    }
+
+    return has_range(keys, KEY_Q, KEY_P)
+        && has_range(keys, KEY_A, KEY_L)
+        && has_range(keys, KEY_Z, KEY_M);
 }
 
 int el_linux_input_keyboard_get(el_input_fds *out)

@@ -5,7 +5,7 @@
 #include "el_atd.h"
 #include "el_linux.h"
 #include "el_sound.h"
-#include <alsa/asoundlib.h>
+#include "el_linux_snd.h"
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,7 +28,7 @@ static int alsa_setup(char *device, size_t size)
     }
 
     snprintf(device, size, "plug%s", hw);
-    snprintf(name, sizeof(name), "Audio%d", snd_card_get_index(card));
+    snprintf(name, sizeof(name), "Audio%d", el_linux_snd_card_index(card));
 
     fflush(stdout);
     reserve_pid = fork();
@@ -42,11 +42,8 @@ static int alsa_setup(char *device, size_t size)
 
     for (int i = 0; i < 60 && reserve_pid > 0; i++)
     {
-        snd_pcm_t *pcm;
-
-        if (snd_pcm_open(&pcm, device, SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK) == 0)
+        if (el_linux_snd_probe(device))
         {
-            snd_pcm_close(pcm);
             printf("alsa setup: %s reserved from PipeWire (%s)\n", device, name);
             return 0;
         }

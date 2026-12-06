@@ -5,20 +5,54 @@ void el_audio_mix_voice(struct el_audio_voice *v, int64_t now, int32_t *mix, uns
 {
     const struct el_audio_data *d = v->data;
 
-    if (v->start >= now + (int64_t)period)
+    if (v->start >= now + (int64_t)period || v->pos >= d->frames)
     {
         return;
     }
 
     unsigned long offset = v->start > now ? (unsigned long)(v->start - now) : 0;
+    unsigned long count = period - offset;
+    sf_count_t left = d->frames - v->pos;
 
-    for (unsigned long f = offset; f < period && v->pos < d->frames; f++, v->pos++)
+    if ((sf_count_t)count > left)
     {
-        for (unsigned int c = 0; c < channels; c++)
+        count = (unsigned long)left;
+    }
+
+    int32_t *dst = mix + offset * channels;
+    const int16_t *src = d->samples + v->pos * d->channels;
+
+    if ((unsigned int)d->channels == channels)
+    {
+        unsigned long n = count * channels;
+
+        for (unsigned long i = 0; i < n; i++)
         {
-            mix[f * channels + c] += d->samples[v->pos * d->channels + c % d->channels];
+            dst[i] += src[i];
         }
     }
+    else if (d->channels == 1)
+    {
+        for (unsigned long f = 0; f < count; f++, dst += channels)
+        {
+            for (unsigned int c = 0; c < channels; c++)
+            {
+                dst[c] += src[f];
+            }
+        }
+    }
+    else
+    {
+        for (unsigned long f = 0; f < count; f++, dst += channels, src += d->channels)
+        {
+            for (unsigned int c = 0; c < channels; c++)
+            {
+                dst[c] += src[c % d->channels];
+            }
+        }
+    }
+
+    v->pos += count;
 }
 
 void el_audio_mix_float(int32_t *mix, const float *in, unsigned long n)

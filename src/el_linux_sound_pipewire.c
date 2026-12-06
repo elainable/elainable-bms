@@ -2,29 +2,34 @@
 
 #include "el_linux.h"
 #include "el_linux_pipewire_helper.h"
+#include "el_linux_pw.h"
 #include "el_debug.h"
 #include <stdio.h>
 #include <unistd.h>
 
-#define WAIT_US 200
-#define WAIT_MAX 5000
+#define WAIT_US 100
+#define WAIT_MAX 100
 
 static struct el_audio_ring ring;
 static struct el_linux_pipewire_ctx ctx;
 static struct el_linux_pipewire_stream stream;
 static unsigned long fill_max;
+static unsigned int play_rate;
+static unsigned int play_channels;
 
 int el_linux_sound_pipewire_open(struct el_sound_chunk *chunk)
 {
     char latency[32];
     char rate[32];
 
-    if (ctx.loop)
+    if (ctx.pw)
     {
         return 1;
     }
 
     fill_max = chunk->period * chunk->periods * chunk->channels;
+    play_rate = chunk->rate;
+    play_channels = chunk->channels;
 
     snprintf(latency, sizeof(latency), "%lu/%u", chunk->period, chunk->rate);
     snprintf(rate, sizeof(rate), "1/%u", chunk->rate);
@@ -36,14 +41,14 @@ int el_linux_sound_pipewire_open(struct el_sound_chunk *chunk)
 
     struct el_linux_pipewire_stream_config config = {
         .name = "elainable-bms",
-        .props = pw_properties_new(
-            PW_KEY_MEDIA_TYPE, "Audio",
-            PW_KEY_MEDIA_CATEGORY, "Playback",
-            PW_KEY_MEDIA_ROLE, "Game",
-            PW_KEY_NODE_NAME, "elainable-bms-play",
-            PW_KEY_NODE_DESCRIPTION, "Elainable BMS",
-            PW_KEY_NODE_LATENCY, latency,
-            PW_KEY_NODE_RATE, rate,
+        .props = el_linux_pw_props(
+            EL_LINUX_PW_KEY_MEDIA_TYPE,       "Audio",
+            EL_LINUX_PW_KEY_MEDIA_CATEGORY,   "Playback",
+            EL_LINUX_PW_KEY_MEDIA_ROLE,       "Game",
+            EL_LINUX_PW_KEY_NODE_NAME,        "elainable-bms-play",
+            EL_LINUX_PW_KEY_NODE_DESCRIPTION, "Elainable BMS",
+            EL_LINUX_PW_KEY_NODE_LATENCY,     latency,
+            EL_LINUX_PW_KEY_NODE_RATE,        rate,
             NULL),
         .ring = &ring,
         .rate = chunk->rate,
@@ -67,9 +72,18 @@ int el_linux_sound_pipewire_write(const struct el_audio_data *data)
 {
     unsigned long n = (unsigned long)data->frames * data->channels;
 
-    for (int i = 0; i < WAIT_MAX && el_audio_ring_used(&ring) + n > fill_max; i++)
+    for (int i = 0; i < WAIT_MAX; i++)
     {
-        usleep(WAIT_US);
+        unsigned long used = el_audio_ring_used(&ring);
+
+        if (used + n <= fill_max)
+        {
+            break;
+        }
+
+        unsigned long over = (used + n - fill_max) / play_channels;
+
+        usleep((useconds_t)(over * 1000000UL / play_rate) + WAIT_US);
     }
 
     el_linux_pipewire_ring_push(&ring, data->samples, n);
@@ -79,7 +93,7 @@ int el_linux_sound_pipewire_write(const struct el_audio_data *data)
 
 void el_linux_sound_pipewire_close(void)
 {
-    if (!ctx.loop)
+    if (!ctx.pw)
     {
         return;
     }

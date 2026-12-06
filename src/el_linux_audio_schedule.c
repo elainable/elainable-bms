@@ -1,14 +1,20 @@
+#define _DEFAULT_SOURCE
+
 #include "el_audio.h"
 #include "el_sound.h"
 #include "el_linux_sound.h"
 #include "el_lib_async.h"
 #include <stdint.h>
 #include <string.h>
+#include <unistd.h>
 
 #define VOICE_MAX 256
+#define CLEAR_WAIT_US 1000
+#define CLEAR_WAIT_MAX 200
 
 static struct el_sound_chunk chunk;
 static el_lib_async_atomic running;
+static el_lib_async_atomic clear_request;
 static el_lib_async_atomic64 now_frame;
 static struct el_lib_async worker;
 static struct el_lib_async_mutex lock = EL_LIB_ASYNC_MUTEX_INIT;
@@ -77,6 +83,12 @@ static int worker_run(void *arg)
     while (el_lib_async_atomic_get(&running))
     {
         int64_t now = el_lib_async_atomic64_get(&now_frame);
+
+        if (el_lib_async_atomic_get(&clear_request))
+        {
+            voice_count = 0;
+            el_lib_async_atomic_set(&clear_request, 0);
+        }
 
         take_pending();
 
@@ -151,6 +163,29 @@ int el_audio_schedule_push(const struct el_audio_data *data, int64_t start)
     el_lib_async_mutex_unlock(&lock);
 
     return full;
+}
+
+void el_audio_schedule_clear(void)
+{
+    for (int round = 0; round < 2; round++)
+    {
+        el_lib_async_mutex_lock(&lock);
+        pending_count = 0;
+        el_lib_async_mutex_unlock(&lock);
+
+        if (!el_lib_async_atomic_get(&running))
+        {
+            voice_count = 0;
+            continue;
+        }
+
+        el_lib_async_atomic_set(&clear_request, 1);
+
+        for (int i = 0; i < CLEAR_WAIT_MAX && el_lib_async_atomic_get(&clear_request); i++)
+        {
+            usleep(CLEAR_WAIT_US);
+        }
+    }
 }
 
 int64_t el_audio_schedule_now(void)

@@ -1,17 +1,28 @@
 // made by Claude
 
+#define _DEFAULT_SOURCE
+
 #include "el_game_sound.h"
-#include "el_lib_async.h"
 #include "el_atd.h"
 #include "el_debug.h"
 #include "el_lib_arr.h"
+#include "el_lib_vec.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
-static el_lib_async_atomic progress_done;
-static el_lib_async_atomic progress_total;
+#define WINDOW_SEC 3
+
+struct cache_entry {
+    char                    *name;
+    struct el_audio_data    *data;
+};
+
+static EL_LIB_VEC(struct cache_entry) cache;
+static char cache_dir[512];
+static struct el_lib_async_mutex cache_lock = EL_LIB_ASYNC_MUTEX_INIT;
+static struct el_game_sound *current;
 
 static const char *exts[] = { ".wav", ".ogg", ".flac" };
 
@@ -64,81 +75,237 @@ static struct el_audio_data *sound_load(const char *dir, const char *name, int r
     return d;
 }
 
-struct load_job {
-    struct el_game_sound    *out;
-    const struct el_bms     *bms;
-    const char              *dir;
-    int                     rate;
-    el_lib_async_atomic     loaded;
-    el_lib_async_atomic     missing;
-};
-
-static void load_one(int id, void *arg)
+static void cache_clear(void)
 {
-    struct load_job *job = arg;
+    for (size_t i = 0; i < cache.len; i++)
+    {
+        if (cache.ptr[i].data)
+        {
+            free(cache.ptr[i].data->samples);
+            free(cache.ptr[i].data);
+        }
 
-    if (!id || !job->bms->wav[id])
+        free(cache.ptr[i].name);
+    }
+
+    el_lib_vec_clear(&cache);
+    cache_dir[0] = '\0';
+}
+
+static int cache_find(const char *name, struct el_audio_data **out)
+{
+    int found = 0;
+
+    el_lib_async_mutex_lock(&cache_lock);
+
+    for (size_t i = 0; i < cache.len && !found; i++)
+    {
+        if (!strcmp(cache.ptr[i].name, name))
+        {
+            *out = cache.ptr[i].data;
+            found = 1;
+        }
+    }
+
+    el_lib_async_mutex_unlock(&cache_lock);
+
+    return found;
+}
+
+static void cache_add(const char *name, struct el_audio_data *data)
+{
+    struct cache_entry entry = { .name = strdup(name), .data = data };
+
+    el_lib_async_mutex_lock(&cache_lock);
+    el_lib_vec_push(&cache, entry);
+    el_lib_async_mutex_unlock(&cache_lock);
+}
+
+static void load_one(int index, void *arg)
+{
+    struct el_game_sound *s = arg;
+    int id = s->order[index];
+    const char *name = s->bms->wav[id];
+    struct el_audio_data *data = NULL;
+
+    if (el_lib_async_atomic_get(&s->cancel))
     {
         return;
     }
 
-    job->out->wav[id] = sound_load(job->dir, job->bms->wav[id], job->rate);
-    el_lib_async_atomic_add(job->out->wav[id] ? &job->loaded : &job->missing, 1);
-    el_lib_async_atomic_add(&progress_done, 1);
+    if (!cache_find(name, &data))
+    {
+        data = sound_load(s->dir, name, s->rate);
+        cache_add(name, data);
+    }
+
+    s->wav[id] = data;
+    el_lib_async_atomic_set(&s->ready[id], 1);
+    el_lib_async_atomic_add(&s->loaded, 1);
 }
 
-int el_game_sound_init(struct el_game_sound *out, const struct el_bms *bms, const char *bms_path, int rate)
+static int load_run(void *arg)
 {
-    char dir[512];
+    struct el_game_sound *s = arg;
+    int workers = el_lib_async_cores() - 1;
 
-    memset(out, 0, sizeof(*out));
+    el_lib_async_for_n(s->count, workers, load_one, s);
+    debug_info("sound: %d of %d loaded (%d threads, cache %zu)", el_lib_async_atomic_get(&s->loaded), s->count, workers, cache.len);
 
-    snprintf(dir, sizeof(dir), "%s", bms_path);
-    char *slash = strrchr(dir, '/');
+    return 0;
+}
+
+static void order_build(struct el_game_sound *s, const struct el_bms *bms)
+{
+    static int64_t first[EL_BMS_ID_MAX];
+
+    for (int i = 0; i < EL_BMS_ID_MAX; i++)
+    {
+        first[i] = INT64_MAX;
+    }
+
+    for (size_t i = 0; i < bms->notes.len; i++)
+    {
+        const struct el_bms_note *n = &bms->notes.ptr[i];
+        first[n->wav] = n->frame < first[n->wav] ? n->frame : first[n->wav];
+    }
+
+    for (size_t i = 0; i < bms->bgm.len; i++)
+    {
+        const struct el_bms_note *n = &bms->bgm.ptr[i];
+        first[n->wav] = n->frame < first[n->wav] ? n->frame : first[n->wav];
+    }
+
+    s->count = 0;
+
+    for (int id = 1; id < EL_BMS_ID_MAX; id++)
+    {
+        if (bms->wav[id] && first[id] != INT64_MAX)
+        {
+            int j = s->count++;
+
+            while (j > 0 && first[s->order[j - 1]] > first[id])
+            {
+                s->order[j] = s->order[j - 1];
+                j--;
+            }
+
+            s->order[j] = id;
+        }
+    }
+
+    s->window = 0;
+
+    while (s->window < s->count && first[s->order[s->window]] < (int64_t)s->rate * WINDOW_SEC)
+    {
+        s->window++;
+    }
+}
+
+int el_game_sound_start(struct el_game_sound *sound, const struct el_bms *bms, const char *bms_path, int rate)
+{
+    memset(sound, 0, sizeof(*sound));
+    sound->bms = bms;
+    sound->rate = rate;
+
+    snprintf(sound->dir, sizeof(sound->dir), "%s", bms_path);
+    char *slash = strrchr(sound->dir, '/');
     if (slash)
     {
         *slash = '\0';
     }
     else
     {
-        snprintf(dir, sizeof(dir), ".");
+        snprintf(sound->dir, sizeof(sound->dir), ".");
     }
 
-    struct load_job job = { .out = out, .bms = bms, .dir = dir, .rate = rate };
-    int total = 0;
-
-    for (int i = 1; i < EL_BMS_ID_MAX; i++)
+    if (strcmp(cache_dir, sound->dir))
     {
-        total += bms->wav[i] != NULL;
+        cache_clear();
+        snprintf(cache_dir, sizeof(cache_dir), "%s", sound->dir);
     }
 
-    el_lib_async_atomic_set(&progress_done, 0);
-    el_lib_async_atomic_set(&progress_total, total);
+    order_build(sound, bms);
+    current = sound;
 
-    el_lib_async_for(EL_BMS_ID_MAX, load_one, &job);
+    if (el_lib_async_start(&sound->task, load_run, sound))
+    {
+        return 1;
+    }
 
-    debug_info("sound: %d loaded, %d missing (%d threads)",
-               el_lib_async_atomic_get(&job.loaded), el_lib_async_atomic_get(&job.missing), el_lib_async_cores());
+    sound->running = 1;
 
     return 0;
 }
 
-void el_game_sound_free(struct el_game_sound *sound)
+int el_game_sound_ready(struct el_game_sound *sound)
 {
-    for (int i = 0; i < EL_BMS_ID_MAX; i++)
+    for (int i = 0; i < sound->window; i++)
     {
-        if (sound->wav[i])
+        if (!el_lib_async_atomic_get(&sound->ready[sound->order[i]]))
         {
-            free(sound->wav[i]->samples);
-            free(sound->wav[i]);
-            sound->wav[i] = NULL;
+            return 0;
         }
     }
+
+    return 1;
+}
+
+int el_game_sound_done(struct el_game_sound *sound)
+{
+    return el_lib_async_atomic_get(&sound->loaded) >= sound->count;
+}
+
+struct el_audio_data *el_game_sound_get(struct el_game_sound *sound, int id)
+{
+    if (id <= 0 || id >= EL_BMS_ID_MAX || !el_lib_async_atomic_get(&sound->ready[id]))
+    {
+        return NULL;
+    }
+
+    return sound->wav[id];
+}
+
+void el_game_sound_free(struct el_game_sound *sound)
+{
+    el_lib_async_atomic_set(&sound->cancel, 1);
+
+    if (sound->running)
+    {
+        el_lib_async_wait(&sound->task);
+        sound->running = 0;
+    }
+
+    if (current == sound)
+    {
+        current = NULL;
+    }
+
+    memset(sound->wav, 0, sizeof(sound->wav));
 }
 
 float el_game_sound_progress(void)
 {
-    int total = el_lib_async_atomic_get(&progress_total);
+    struct el_game_sound *s = current;
+    int done = 0;
 
-    return total ? (float)el_lib_async_atomic_get(&progress_done) / total : 0;
+    if (!s || !s->window)
+    {
+        return s ? 1 : 0;
+    }
+
+    for (int i = 0; i < s->window; i++)
+    {
+        done += el_lib_async_atomic_get(&s->ready[s->order[i]]);
+    }
+
+    return (float)done / s->window;
+}
+
+void el_game_sound_cache_free(void)
+{
+    el_lib_async_mutex_lock(&cache_lock);
+    cache_clear();
+    el_lib_vec_free(&cache);
+    el_lib_async_mutex_unlock(&cache_lock);
 }

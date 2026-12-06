@@ -1,5 +1,3 @@
-// made by Claude
-
 #include "el_bms_parser.h"
 #include <stdio.h>
 #include <stdlib.h>

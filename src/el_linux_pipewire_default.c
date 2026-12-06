@@ -12,6 +12,7 @@
 #define WAIT_STEPS 60
 
 static float saved_volume = -1;
+static char home_name[256];
 
 static int default_get(char *name)
 {
@@ -77,18 +78,49 @@ static void volume_set(float volume)
     }
 }
 
+static void default_set(const char *name)
+{
+    char cmd[512];
+
+    snprintf(cmd, sizeof(cmd),
+             "pw-metadata 0 default.configured.audio.sink '{ \"name\": \"%s\" }' Spa:String:JSON >/dev/null 2>&1",
+             name);
+
+    if (system(cmd))
+    {
+        debug_warn("pipewire: failed set default %s", name);
+    }
+}
+
 void el_linux_pipewire_default_hold(void)
 {
+    char name[256];
+
     saved_volume = volume_get();
+
+    if (!home_name[0] && !default_get(name) && strcmp(name, GAME_SINK))
+    {
+        snprintf(home_name, sizeof(home_name), "%s", name);
+    }
 }
 
 void el_linux_pipewire_default_moved(int game)
 {
     char name[256];
 
+    if (game)
+    {
+        default_set(GAME_SINK);
+    }
+    else if (home_name[0])
+    {
+        default_set(home_name);
+        home_name[0] = '\0';
+    }
+
     for (int i = 0; i < WAIT_STEPS; i++)
     {
-        if (!default_get(name) && !strcmp(name, GAME_SINK) == game)
+        if (!default_get(name) && (strcmp(name, GAME_SINK) == 0) == game)
         {
             volume_set(saved_volume);
             debug_info("pipewire: default output now %s (volume %.2f)", name, saved_volume);

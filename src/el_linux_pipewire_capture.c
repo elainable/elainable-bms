@@ -1,5 +1,6 @@
 #include "el_linux.h"
 #include "el_linux_pipewire_node.h"
+#include "el_linux_pw.h"
 
 static struct el_audio_ring apps;
 static struct el_linux_pipewire_stream capture;
@@ -8,12 +9,12 @@ void el_linux_pipewire_capture_create(struct el_linux_pipewire_ctx *ctx, unsigne
 {
     struct el_linux_pipewire_stream_config config = {
         .name = EL_PIPEWIRE_CAPTURE,
-        .props = pw_properties_new(
-            PW_KEY_MEDIA_TYPE, "Audio",
-            PW_KEY_MEDIA_CATEGORY, "Capture",
-            PW_KEY_NODE_NAME, EL_PIPEWIRE_CAPTURE,
-            PW_KEY_NODE_DESCRIPTION, "Elainable BMS Apps",
-            PW_KEY_NODE_AUTOCONNECT, "false",
+        .props = el_linux_pw_props(
+            EL_LINUX_PW_KEY_MEDIA_TYPE,       "Audio",
+            EL_LINUX_PW_KEY_MEDIA_CATEGORY,   "Capture",
+            EL_LINUX_PW_KEY_NODE_NAME,        EL_PIPEWIRE_CAPTURE,
+            EL_LINUX_PW_KEY_NODE_DESCRIPTION, "Elainable BMS Apps",
+            EL_LINUX_PW_KEY_NODE_AUTOCONNECT, "false",
             NULL),
         .ring = &apps,
         .rate = rate,

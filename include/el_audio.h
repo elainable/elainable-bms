@@ -24,6 +24,7 @@ void    el_audio_scheduler_free(void);
 int     el_audio_schedule_play(void);
 int     el_audio_schedule_push(const struct el_audio_data *data, int64_t start);
 int64_t el_audio_schedule_now(void);
+void    el_audio_schedule_clear(void);
 
 void    el_audio_mix_voice(struct el_audio_voice *v, int64_t now, int32_t *mix, unsigned long period, unsigned int channels);
 void    el_audio_mix_float(int32_t *mix, const float *in, unsigned long n);

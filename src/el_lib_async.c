@@ -76,10 +76,24 @@ static void *for_run(void *arg)
 
 void el_lib_async_for(int count, el_lib_async_each_fn fn, void *arg)
 {
+    el_lib_async_for_n(count, el_lib_async_cores(), fn, arg);
+}
+
+void el_lib_async_for_n(int count, int workers, el_lib_async_each_fn fn, void *arg)
+{
     pthread_t threads[FOR_THREADS_MAX];
     struct for_job job = { .fn = fn, .arg = arg, .count = count, .next = 0 };
-    int workers = el_lib_async_cores();
     int started = 0;
+
+    if (workers < 1)
+    {
+        workers = 1;
+    }
+
+    if (workers > FOR_THREADS_MAX)
+    {
+        workers = FOR_THREADS_MAX;
+    }
 
     if (workers > count)
     {

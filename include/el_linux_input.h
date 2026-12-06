@@ -10,6 +10,8 @@ void    el_linux_input_fds_free(el_input_fds *fds);
 
 int     el_linux_input_events_get(el_input_fds *out);
 int     el_linux_input_keyboard_get(el_input_fds *out);
+int     el_linux_input_keyboard_request(el_input_fds *out);
+int     el_linux_input_fds_send(const char *path, el_input_fds *fds);
 
 int     el_linux_input_poll(
     el_input_fds *fds,

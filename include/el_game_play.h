@@ -16,6 +16,7 @@ void    el_game_play_start(int64_t delay);
 void    el_game_play_offset(int ms);
 void    el_game_play_key(int lane, int pressed, long long time_us);
 int64_t el_game_play_update(void);
+int     el_game_play_finished(int64_t now);
 
 const struct el_bms *el_game_play_chart(void);
 

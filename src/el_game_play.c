@@ -11,6 +11,7 @@
 
 #define LEAD_SEC 2
 #define LOOKAHEAD_DIV 4
+#define LATE_DIV 10
 
 static struct el_bms bms;
 static struct el_game_sound sound;
@@ -18,6 +19,7 @@ static int play_rate;
 static int64_t offset;
 static size_t bgm_next;
 static int64_t start;
+static int64_t end_frame;
 static int64_t f0;
 static long long t0;
 static el_lib_async_atomic started;
@@ -78,7 +80,7 @@ int el_game_play_init(const char *path, int rate)
         return 1;
     }
 
-    if (el_game_sound_init(&sound, &bms, path, rate) || el_game_judge_init(&bms, rate))
+    if (el_game_sound_start(&sound, &bms, path, rate) || el_game_judge_init(&bms, rate))
     {
         el_game_sound_free(&sound);
         el_bms_free(&bms);
@@ -105,7 +107,12 @@ int el_game_play_load_start(const char *path, int rate)
 
 int el_game_play_load_done(void)
 {
-    return el_lib_async_done(&load_task);
+    if (!el_lib_async_done(&load_task))
+    {
+        return 0;
+    }
+
+    return load_task.result || el_game_sound_ready(&sound);
 }
 
 int el_game_play_load_wait(void)
@@ -116,6 +123,7 @@ int el_game_play_load_wait(void)
 void el_game_play_free(void)
 {
     el_lib_async_atomic_set(&started, 0);
+    el_audio_schedule_clear();
     el_game_judge_free();
     el_game_sound_free(&sound);
     el_bms_free(&bms);
@@ -132,7 +140,44 @@ void el_game_play_start(int64_t delay)
     f0 = el_audio_schedule_now() - delay;
     start = f0 + (int64_t)play_rate * LEAD_SEC;
     bgm_next = 0;
+    end_frame = -1;
     el_lib_async_atomic_set(&started, 1);
+}
+
+static int64_t end_compute(void)
+{
+    int64_t end = 0;
+
+    for (size_t i = 0; i < bms.notes.len; i++)
+    {
+        end = bms.notes.ptr[i].end > end ? bms.notes.ptr[i].end : end;
+    }
+
+    for (size_t i = 0; i < bms.bgm.len; i++)
+    {
+        const struct el_bms_note *n = &bms.bgm.ptr[i];
+        struct el_audio_data *d = el_game_sound_get(&sound, n->wav);
+        int64_t tail = n->frame + (d ? d->frames : 0);
+
+        end = tail > end ? tail : end;
+    }
+
+    return end;
+}
+
+int el_game_play_finished(int64_t now)
+{
+    if (end_frame < 0)
+    {
+        if (!el_game_sound_done(&sound))
+        {
+            return 0;
+        }
+
+        end_frame = end_compute();
+    }
+
+    return now > end_frame + play_rate;
 }
 
 void el_game_play_key(int lane, int pressed, long long time_us)
@@ -145,9 +190,11 @@ void el_game_play_key(int lane, int pressed, long long time_us)
     int64_t frame = frame_at(time_us) - offset;
     int wav = pressed ? keysound(lane, frame) : 0;
 
-    if (wav && sound.wav[wav])
+    struct el_audio_data *d = wav ? el_game_sound_get(&sound, wav) : NULL;
+
+    if (d)
     {
-        el_audio_schedule_push(sound.wav[wav], el_audio_schedule_now());
+        el_audio_schedule_push(d, el_audio_schedule_now());
     }
 
     el_game_judge_key(lane, pressed, frame);
@@ -155,12 +202,19 @@ void el_game_play_key(int lane, int pressed, long long time_us)
 
 int64_t el_game_play_update(void)
 {
-    int64_t ahead = el_audio_schedule_now() + play_rate / LOOKAHEAD_DIV;
+    int64_t written = el_audio_schedule_now();
+    int64_t ahead = written + play_rate / LOOKAHEAD_DIV;
 
     while (bgm_next < bms.bgm.len && start + bms.bgm.ptr[bgm_next].frame < ahead)
     {
         const struct el_bms_note *n = &bms.bgm.ptr[bgm_next];
-        struct el_audio_data *d = sound.wav[n->wav];
+        struct el_audio_data *d = el_game_sound_get(&sound, n->wav);
+        int late = start + n->frame < written - play_rate / LATE_DIV;
+
+        if (!d && !late && !el_game_sound_done(&sound))
+        {
+            break;
+        }
 
         if (d && el_audio_schedule_push(d, start + n->frame))
         {
