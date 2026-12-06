@@ -1,11 +1,11 @@
-#include "el_sound.h"
+#include "el_system_sound.h"
 #include "el_linux.h"
 #include <string.h>
 
 static struct el_linux_sound_out out;
 static int pipewire;
 
-int el_sound_open(struct el_sound_chunk *chunk)
+int el_sys_sound_open(struct el_sys_sound_chunk *chunk)
 {
     pipewire = !el_linux_sound_alsa_active() && !strcmp(el_linux_sound_device_get(), "default");
 
@@ -24,7 +24,7 @@ int el_sound_open(struct el_sound_chunk *chunk)
     return 0;
 }
 
-int el_sound_write(const struct el_audio_data *data)
+int el_sys_sound_write(const struct el_sys_audio_data *data)
 {
     if (pipewire)
     {
@@ -34,7 +34,7 @@ int el_sound_write(const struct el_audio_data *data)
     return el_linux_sound_write(&out, data);
 }
 
-void el_sound_close(void)
+void el_sys_sound_close(void)
 {
     if (pipewire)
     {

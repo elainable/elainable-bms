@@ -132,3 +132,29 @@ void el_linux_pipewire_default_moved(int game)
 
     debug_warn("pipewire: default output did not move (%s)", name);
 }
+
+int el_linux_pipewire_default_changed(char *name, size_t size)
+{
+    char current[256];
+
+    if (default_get(current) || !strcmp(current, GAME_SINK))
+    {
+        return 0;
+    }
+
+    snprintf(name, size, "%s", current);
+
+    return 1;
+}
+
+float el_linux_pipewire_default_volume(void)
+{
+    return volume_get();
+}
+
+void el_linux_pipewire_default_follow(const char *name, float volume)
+{
+    saved_volume = volume;
+    snprintf(home_name, sizeof(home_name), "%s", name);
+    el_linux_pipewire_default_moved(1);
+}

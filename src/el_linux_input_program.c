@@ -11,7 +11,7 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    el_input_fds fds = {0};
+    el_sys_input_fds fds = {0};
     el_linux_input_keyboard_get(&fds);
 
     int failed = el_linux_input_fds_send(argv[1], &fds);

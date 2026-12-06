@@ -2,7 +2,7 @@
 
 #include "el_game_sfx.h"
 #include "el_atd.h"
-#include "el_audio.h"
+#include "el_system_audio.h"
 #include "el_debug.h"
 #include "el_game_skin.h"
 #include <stdlib.h>
@@ -12,8 +12,8 @@
 #define MOVE_GAP_MS 25
 #define SFX_MAX_SEC 3
 
-static struct el_audio_data *sounds[EL_GAME_SFX_COUNT];
-static struct el_audio_data **retired;
+static struct el_sys_audio_data *sounds[EL_GAME_SFX_COUNT];
+static struct el_sys_audio_data **retired;
 static int retired_count;
 static int sfx_rate;
 static int64_t last_move;
@@ -29,9 +29,9 @@ static float wave(float x)
     return 0.225f * (y * (y < 0 ? -y : y) - y) + y;
 }
 
-static struct el_audio_data *data_new(float seconds)
+static struct el_sys_audio_data *data_new(float seconds)
 {
-    struct el_audio_data *d = calloc(1, sizeof(*d));
+    struct el_sys_audio_data *d = calloc(1, sizeof(*d));
 
     if (!d)
     {
@@ -52,7 +52,7 @@ static struct el_audio_data *data_new(float seconds)
     return d;
 }
 
-static void data_free(struct el_audio_data *d)
+static void data_free(struct el_sys_audio_data *d)
 {
     if (d)
     {
@@ -61,7 +61,7 @@ static void data_free(struct el_audio_data *d)
     }
 }
 
-static void tone(struct el_audio_data *d, float start, float length, float f0, float f1, float amp, float decay)
+static void tone(struct el_sys_audio_data *d, float start, float length, float f0, float f1, float amp, float decay)
 {
     sf_count_t from = (sf_count_t)(start * d->rate);
     sf_count_t count = (sf_count_t)(length * d->rate);
@@ -91,9 +91,9 @@ static void tone(struct el_audio_data *d, float start, float length, float f0, f
     }
 }
 
-static struct el_audio_data *synth(int id)
+static struct el_sys_audio_data *synth(int id)
 {
-    struct el_audio_data *d = NULL;
+    struct el_sys_audio_data *d = NULL;
 
     switch (id)
     {
@@ -130,18 +130,18 @@ static struct el_audio_data *synth(int id)
     return d;
 }
 
-static struct el_audio_data *load(int file)
+static struct el_sys_audio_data *load(int file)
 {
     const struct el_game_skin *skin = el_game_skin_get();
     const char *path = skin->files[file];
-    struct el_audio_data *d;
+    struct el_sys_audio_data *d;
 
     if (!path[0] || !el_game_skin_file_ok(file, path) || !(d = calloc(1, sizeof(*d))))
     {
         return NULL;
     }
 
-    if (el_atd_init(path, d) || el_audio_resample(d, sfx_rate))
+    if (el_atd_init(path, d) || el_sys_audio_resample(d, sfx_rate))
     {
         debug_warn("sfx: can not load %s", path);
         data_free(d);
@@ -169,7 +169,7 @@ static struct el_audio_data *load(int file)
     return d;
 }
 
-static void volume(struct el_audio_data *d, int percent)
+static void volume(struct el_sys_audio_data *d, int percent)
 {
     for (sf_count_t i = 0; d && i < d->frames * d->channels; i++)
     {
@@ -177,9 +177,9 @@ static void volume(struct el_audio_data *d, int percent)
     }
 }
 
-static void retire(struct el_audio_data *d)
+static void retire(struct el_sys_audio_data *d)
 {
-    struct el_audio_data **grown;
+    struct el_sys_audio_data **grown;
 
     if (!d)
     {
@@ -210,7 +210,7 @@ void el_game_sfx_apply(void)
 
     for (int i = 0; i < EL_GAME_SFX_COUNT; i++)
     {
-        struct el_audio_data *d = load(files[i]);
+        struct el_sys_audio_data *d = load(files[i]);
 
         d = d ? d : synth(i);
         volume(d, el_game_skin_get()->sound_volume);
@@ -234,7 +234,7 @@ void el_game_sfx_play(int id)
         return;
     }
 
-    now = el_audio_schedule_now();
+    now = el_sys_audio_schedule_now();
 
     if (id == EL_GAME_SFX_MOVE)
     {
@@ -246,7 +246,7 @@ void el_game_sfx_play(int id)
         last_move = now;
     }
 
-    el_audio_schedule_push(sounds[id], now);
+    el_sys_audio_schedule_push(sounds[id], now);
 }
 
 void el_game_sfx_free(void)

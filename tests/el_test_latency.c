@@ -2,10 +2,10 @@
 
 #define _DEFAULT_SOURCE
 
-#include "el_audio.h"
+#include "el_system_audio.h"
 #include "el_lib_vec.h"
 #include "el_linux.h"
-#include "el_sound.h"
+#include "el_system_sound.h"
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,7 +54,7 @@ static void stamp(char *out, size_t size, long long us)
     snprintf(out, size, "%s.%06lld", hms, us % 1000000);
 }
 
-static void on_key(const struct el_input_data *input, void *user)
+static void on_key(const struct el_sys_input_data *input, void *user)
 {
     struct latency *l = user;
     int count = l->clicks < CLICK_KEEP ? l->clicks : CLICK_KEEP;
@@ -113,7 +113,7 @@ int main(int argc, char **argv)
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
 
-    el_input_fds keyboards = {0};
+    el_sys_input_fds keyboards = {0};
     el_linux_input_keyboard_get(&keyboards);
 
     if (el_linux_root_drop())
@@ -158,16 +158,16 @@ int main(int argc, char **argv)
         click_samples[i * 2 + 1] = s;
     }
 
-    struct el_audio_data click = {
+    struct el_sys_audio_data click = {
         .samples = click_samples,
         .frames = CLICK_FRAMES,
         .channels = 2,
         .rate = RATE,
     };
 
-    struct el_sound_chunk chunk = { .rate = RATE, .channels = 2, .period = 128, .periods = 3 };
+    struct el_sys_sound_chunk chunk = { .rate = RATE, .channels = 2, .period = 128, .periods = 3 };
 
-    if (el_audio_scheduler_init(&chunk) || el_audio_schedule_play())
+    if (el_sys_audio_scheduler_init(&chunk) || el_sys_audio_schedule_play())
     {
         printf("failed start scheduler\n");
         el_linux_sound_alsa_release();
@@ -178,7 +178,7 @@ int main(int argc, char **argv)
     printf("press any key on every click (120 bpm), Ctrl+C to stop\n");
 
     struct latency l = {0};
-    int64_t f0 = el_audio_schedule_now();
+    int64_t f0 = el_sys_audio_schedule_now();
     long long t0 = now_us();
     int64_t next = f0 + RATE;
     long long check = t0;
@@ -193,7 +193,7 @@ int main(int argc, char **argv)
 
         if (t - check >= 5000000)
         {
-            int64_t f = el_audio_schedule_now();
+            int64_t f = el_sys_audio_schedule_now();
             double wall = (t - t0) / 1000.0;
             double audio = (f - f0) * 1000.0 / RATE;
 
@@ -201,9 +201,9 @@ int main(int argc, char **argv)
             check = t;
         }
 
-        while (next - el_audio_schedule_now() < RATE)
+        while (next - el_sys_audio_schedule_now() < RATE)
         {
-            el_audio_schedule_push(&click, next);
+            el_sys_audio_schedule_push(&click, next);
             l.click_us[l.clicks % CLICK_KEEP] = t0 + (next - f0) * 1000000LL / RATE;
             l.clicks++;
             next += BEAT_FRAMES;
@@ -212,7 +212,7 @@ int main(int argc, char **argv)
         el_linux_input_poll(&keyboards, 100, on_key, &l);
     }
 
-    el_audio_scheduler_free();
+    el_sys_audio_scheduler_free();
     el_linux_sound_alsa_release();
     el_lib_vec_free(&keyboards);
 

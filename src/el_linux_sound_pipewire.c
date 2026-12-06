@@ -10,14 +10,14 @@
 #define WAIT_US 100
 #define WAIT_MAX 100
 
-static struct el_audio_ring ring;
+static struct el_sys_audio_ring ring;
 static struct el_linux_pipewire_ctx ctx;
 static struct el_linux_pipewire_stream stream;
 static unsigned long fill_max;
 static unsigned int play_rate;
 static unsigned int play_channels;
 
-int el_linux_sound_pipewire_open(struct el_sound_chunk *chunk)
+int el_linux_sound_pipewire_open(struct el_sys_sound_chunk *chunk)
 {
     char latency[32];
     char rate[32];
@@ -68,13 +68,13 @@ int el_linux_sound_pipewire_open(struct el_sound_chunk *chunk)
     return 0;
 }
 
-int el_linux_sound_pipewire_write(const struct el_audio_data *data)
+int el_linux_sound_pipewire_write(const struct el_sys_audio_data *data)
 {
     unsigned long n = (unsigned long)data->frames * data->channels;
 
     for (int i = 0; i < WAIT_MAX; i++)
     {
-        unsigned long used = el_audio_ring_used(&ring);
+        unsigned long used = el_sys_audio_ring_used(&ring);
 
         if (used + n <= fill_max)
         {

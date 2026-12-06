@@ -1,20 +1,20 @@
 #include "el_lib_async.h"
-#include "el_audio_ring.h"
+#include "el_system_audio_ring.h"
 
-void el_audio_ring_write(struct el_audio_ring *r, const float *in, unsigned long n)
+void el_sys_audio_ring_write(struct el_sys_audio_ring *r, const float *in, unsigned long n)
 {
     unsigned long head = el_lib_async_atomic_size_get(&r->head);
     unsigned long tail = el_lib_async_atomic_size_acquire(&r->tail);
 
-    for (unsigned long i = 0; i < n && head - tail < EL_AUDIO_RING_SIZE; i++, head++)
+    for (unsigned long i = 0; i < n && head - tail < EL_SYS_AUDIO_RING_SIZE; i++, head++)
     {
-        r->data[head % EL_AUDIO_RING_SIZE] = in[i];
+        r->data[head % EL_SYS_AUDIO_RING_SIZE] = in[i];
     }
 
     el_lib_async_atomic_size_release(&r->head, head);
 }
 
-unsigned long el_audio_ring_read(struct el_audio_ring *r, float *out, unsigned long n)
+unsigned long el_sys_audio_ring_read(struct el_sys_audio_ring *r, float *out, unsigned long n)
 {
     unsigned long tail = el_lib_async_atomic_size_get(&r->tail);
     unsigned long head = el_lib_async_atomic_size_acquire(&r->head);
@@ -22,7 +22,7 @@ unsigned long el_audio_ring_read(struct el_audio_ring *r, float *out, unsigned l
 
     for (; i < n && tail != head; i++, tail++)
     {
-        out[i] = r->data[tail % EL_AUDIO_RING_SIZE];
+        out[i] = r->data[tail % EL_SYS_AUDIO_RING_SIZE];
     }
 
     el_lib_async_atomic_size_release(&r->tail, tail);
@@ -30,7 +30,7 @@ unsigned long el_audio_ring_read(struct el_audio_ring *r, float *out, unsigned l
     return i;
 }
 
-unsigned long el_audio_ring_used(struct el_audio_ring *r)
+unsigned long el_sys_audio_ring_used(struct el_sys_audio_ring *r)
 {
     unsigned long tail = el_lib_async_atomic_size_get(&r->tail);
     unsigned long head = el_lib_async_atomic_size_acquire(&r->head);

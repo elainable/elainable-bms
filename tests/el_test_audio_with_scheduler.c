@@ -1,9 +1,9 @@
 #ifdef EL_TEST_AUDIO_WITH_SCHEDULER
 
 #include "el_atd.h"
-#include "el_audio.h"
+#include "el_system_audio.h"
 #include "el_linux.h"
-#include "el_sound.h"
+#include "el_system_sound.h"
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,7 +52,7 @@ int main(int argc, char **argv)
         el_linux_sound_device_set(device);
     }
 
-    struct el_audio_data data;
+    struct el_sys_audio_data data;
     if (el_atd_init(file, &data))
     {
         printf("failed load %s\n", file);
@@ -66,14 +66,14 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    struct el_sound_chunk chunk = {
+    struct el_sys_sound_chunk chunk = {
         .rate = data.rate,
         .channels = 2,
         .period = 128,
         .periods = 3,
     };
 
-    if (el_audio_scheduler_init(&chunk) || el_audio_schedule_play())
+    if (el_sys_audio_scheduler_init(&chunk) || el_sys_audio_schedule_play())
     {
         printf("failed start scheduler\n");
         el_linux_sound_alsa_release();
@@ -86,7 +86,7 @@ int main(int argc, char **argv)
         printf("failed open pipewire sink\n");
     }
 
-    int64_t start = el_audio_schedule_now();
+    int64_t start = el_sys_audio_schedule_now();
     int64_t end = start + data.frames;
 
     printf("device: %s\n", el_linux_sound_device_get());
@@ -94,25 +94,25 @@ int main(int argc, char **argv)
            file, data.rate, data.channels, (double)data.frames / data.rate);
     printf("chunk: %u Hz, %u ch, period %lu x %u\n", chunk.rate, chunk.channels, chunk.period, chunk.periods);
 
-    if (el_audio_schedule_push(&data, start))
+    if (el_sys_audio_schedule_push(&data, start))
     {
         printf("failed push\n");
         el_linux_pipewire_close();
-        el_audio_scheduler_free();
+        el_sys_audio_scheduler_free();
         el_linux_sound_alsa_release();
         free(data.samples);
         return 1;
     }
 
-    while (!stop && el_audio_schedule_now() < end)
+    while (!stop && el_sys_audio_schedule_now() < end)
     {
         sleep(1);
         printf("%.2f / %.2f s\n",
-               (double)(el_audio_schedule_now() - start) / data.rate, (double)data.frames / data.rate);
+               (double)(el_sys_audio_schedule_now() - start) / data.rate, (double)data.frames / data.rate);
     }
 
     el_linux_pipewire_close();
-    el_audio_scheduler_free();
+    el_sys_audio_scheduler_free();
     el_linux_sound_alsa_release();
     free(data.samples);
 

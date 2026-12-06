@@ -1,7 +1,7 @@
 // made by Claude
 
 #include "el_game_play.h"
-#include "el_audio.h"
+#include "el_system_audio.h"
 #include "el_bms.h"
 #include "el_game_judge.h"
 #include "el_game_sound.h"
@@ -123,7 +123,7 @@ int el_game_play_load_wait(void)
 void el_game_play_free(void)
 {
     el_lib_async_atomic_set(&started, 0);
-    el_audio_schedule_clear();
+    el_sys_audio_schedule_clear();
     el_game_judge_free();
     el_game_sound_free(&sound);
     el_bms_free(&bms);
@@ -137,7 +137,7 @@ void el_game_play_offset(int ms)
 void el_game_play_start(int64_t delay)
 {
     t0 = now_us();
-    f0 = el_audio_schedule_now() - delay;
+    f0 = el_sys_audio_schedule_now() - delay;
     start = f0 + (int64_t)play_rate * LEAD_SEC;
     bgm_next = 0;
     end_frame = -1;
@@ -156,7 +156,7 @@ static int64_t end_compute(void)
     for (size_t i = 0; i < bms.bgm.len; i++)
     {
         const struct el_bms_note *n = &bms.bgm.ptr[i];
-        struct el_audio_data *d = el_game_sound_get(&sound, n->wav);
+        struct el_sys_audio_data *d = el_game_sound_get(&sound, n->wav);
         int64_t tail = n->frame + (d ? d->frames : 0);
 
         end = tail > end ? tail : end;
@@ -190,11 +190,11 @@ void el_game_play_key(int lane, int pressed, long long time_us)
     int64_t frame = frame_at(time_us) - offset;
     int wav = pressed ? keysound(lane, frame) : 0;
 
-    struct el_audio_data *d = wav ? el_game_sound_get(&sound, wav) : NULL;
+    struct el_sys_audio_data *d = wav ? el_game_sound_get(&sound, wav) : NULL;
 
     if (d)
     {
-        el_audio_schedule_push(d, el_audio_schedule_now());
+        el_sys_audio_schedule_push(d, el_sys_audio_schedule_now());
     }
 
     el_game_judge_key(lane, pressed, frame);
@@ -202,13 +202,13 @@ void el_game_play_key(int lane, int pressed, long long time_us)
 
 int64_t el_game_play_update(void)
 {
-    int64_t written = el_audio_schedule_now();
+    int64_t written = el_sys_audio_schedule_now();
     int64_t ahead = written + play_rate / LOOKAHEAD_DIV;
 
     while (bgm_next < bms.bgm.len && start + bms.bgm.ptr[bgm_next].frame < ahead)
     {
         const struct el_bms_note *n = &bms.bgm.ptr[bgm_next];
-        struct el_audio_data *d = el_game_sound_get(&sound, n->wav);
+        struct el_sys_audio_data *d = el_game_sound_get(&sound, n->wav);
         int late = start + n->frame < written - play_rate / LATE_DIV;
 
         if (!d && !late && !el_game_sound_done(&sound))
@@ -216,7 +216,7 @@ int64_t el_game_play_update(void)
             break;
         }
 
-        if (d && el_audio_schedule_push(d, start + n->frame))
+        if (d && el_sys_audio_schedule_push(d, start + n->frame))
         {
             break;
         }

@@ -1,7 +1,7 @@
-#include "el_audio.h"
+#include "el_system_audio.h"
 #include <stdlib.h>
 
-int el_audio_resample(struct el_audio_data *data, int rate)
+int el_sys_audio_resample(struct el_sys_audio_data *data, int rate)
 {
     if (data->rate == rate)
     {

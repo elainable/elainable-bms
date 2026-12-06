@@ -2,7 +2,7 @@
 #include "el_linux_pipewire_node.h"
 #include "el_linux_pw.h"
 
-static struct el_audio_ring apps;
+static struct el_sys_audio_ring apps;
 static struct el_linux_pipewire_stream capture;
 
 void el_linux_pipewire_capture_create(struct el_linux_pipewire_ctx *ctx, unsigned int rate, unsigned int channels)
@@ -31,5 +31,5 @@ void el_linux_pipewire_capture_free(void)
 
 unsigned long el_linux_pipewire_read(float *out, unsigned long n)
 {
-    return el_audio_ring_read(&apps, out, n);
+    return el_sys_audio_ring_read(&apps, out, n);
 }

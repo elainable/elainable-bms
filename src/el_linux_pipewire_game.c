@@ -2,7 +2,7 @@
 #include "el_linux_pipewire_node.h"
 #include "el_linux_pw.h"
 
-static struct el_audio_ring mix;
+static struct el_sys_audio_ring mix;
 static struct el_linux_pipewire_stream game;
 static el_lib_async_atomic opened;
 

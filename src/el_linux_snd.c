@@ -201,3 +201,181 @@ void el_linux_snd_devices(el_linux_snd_device_fn fn, void *user)
         card_devices(card, card_info, pcm_info, fn, user);
     }
 }
+
+#define MIXER_GAIN_ONE 65536
+
+struct mixer {
+    snd_mixer_t         *handle;
+    snd_mixer_elem_t    *elem;
+    long                min;
+    long                max;
+    int                 db;
+    long                saved;
+    int                 saved_switch;
+};
+
+static const char *mixer_names[] = { "Master", "PCM", "Speaker", "Headphone", "Front", "Digital" };
+
+static float mixer_log2(float x)
+{
+    union {
+        float       f;
+        uint32_t    i;
+    } u = { x };
+    float exponent = (float)((int)((u.i >> 23) & 255) - 127);
+
+    u.i = (u.i & 0x7FFFFF) | 0x3F800000;
+
+    return exponent + (-0.34484843f * u.f + 2.02466578f) * u.f - 0.67487759f;
+}
+
+static int mixer_usable(snd_mixer_elem_t *e)
+{
+    return snd_mixer_selem_is_active(e) && snd_mixer_selem_has_playback_volume(e);
+}
+
+static snd_mixer_elem_t *mixer_find(snd_mixer_t *handle)
+{
+    for (size_t i = 0; i < sizeof(mixer_names) / sizeof(mixer_names[0]); i++)
+    {
+        for (snd_mixer_elem_t *e = snd_mixer_first_elem(handle); e; e = snd_mixer_elem_next(e))
+        {
+            if (mixer_usable(e) && !strcmp(snd_mixer_selem_get_name(e), mixer_names[i]))
+            {
+                return e;
+            }
+        }
+    }
+
+    for (snd_mixer_elem_t *e = snd_mixer_first_elem(handle); e; e = snd_mixer_elem_next(e))
+    {
+        if (mixer_usable(e))
+        {
+            return e;
+        }
+    }
+
+    return NULL;
+}
+
+int el_linux_snd_mixer_open(void **mixer, const char *card)
+{
+    char name[64];
+    struct mixer *m = calloc(1, sizeof(*m));
+
+    *mixer = NULL;
+
+    if (!m)
+    {
+        return 1;
+    }
+
+    snprintf(name, sizeof(name), "hw:CARD=%s", card);
+
+    if (snd_mixer_open(&m->handle, 0) < 0)
+    {
+        free(m);
+        return 1;
+    }
+
+    if (snd_mixer_attach(m->handle, name) < 0 || snd_mixer_selem_register(m->handle, NULL, NULL) < 0 ||
+        snd_mixer_load(m->handle) < 0 || !(m->elem = mixer_find(m->handle)))
+    {
+        snd_mixer_close(m->handle);
+        free(m);
+        debug_warn("mixer %s: no playback volume", name);
+        return 1;
+    }
+
+    m->db = snd_mixer_selem_get_playback_dB_range(m->elem, &m->min, &m->max) >= 0 && m->max > m->min;
+
+    if (m->db)
+    {
+        snd_mixer_selem_get_playback_dB(m->elem, SND_MIXER_SCHN_FRONT_LEFT, &m->saved);
+    }
+    else
+    {
+        snd_mixer_selem_get_playback_volume_range(m->elem, &m->min, &m->max);
+        snd_mixer_selem_get_playback_volume(m->elem, SND_MIXER_SCHN_FRONT_LEFT, &m->saved);
+    }
+
+    m->saved_switch = 1;
+
+    if (snd_mixer_selem_has_playback_switch(m->elem))
+    {
+        snd_mixer_selem_get_playback_switch(m->elem, SND_MIXER_SCHN_FRONT_LEFT, &m->saved_switch);
+    }
+
+    debug_info("mixer %s: \"%s\" %s %ld..%ld", name, snd_mixer_selem_get_name(m->elem), m->db ? "dB" : "raw", m->min, m->max);
+    *mixer = m;
+
+    return 0;
+}
+
+void el_linux_snd_mixer_gain(void *mixer, int gain)
+{
+    struct mixer *m = mixer;
+    float volume = (float)gain / MIXER_GAIN_ONE;
+    long level;
+
+    if (!m)
+    {
+        return;
+    }
+
+    if (snd_mixer_selem_has_playback_switch(m->elem))
+    {
+        snd_mixer_selem_set_playback_switch_all(m->elem, gain > 0);
+    }
+
+    if (gain <= 0)
+    {
+        level = m->min;
+    }
+    else if (m->db)
+    {
+        level = (long)(2000 * 0.30103f * mixer_log2(volume));
+    }
+    else
+    {
+        level = m->min + (long)((float)(m->max - m->min) * (volume > 1 ? 1 : volume));
+    }
+
+    level = level < m->min ? m->min : level > m->max ? m->max : level;
+
+    if (m->db)
+    {
+        snd_mixer_selem_set_playback_dB_all(m->elem, level, 0);
+    }
+    else
+    {
+        snd_mixer_selem_set_playback_volume_all(m->elem, level);
+    }
+}
+
+void el_linux_snd_mixer_close(void *mixer)
+{
+    struct mixer *m = mixer;
+
+    if (!m)
+    {
+        return;
+    }
+
+    if (m->db)
+    {
+        snd_mixer_selem_set_playback_dB_all(m->elem, m->saved, 0);
+    }
+    else
+    {
+        snd_mixer_selem_set_playback_volume_all(m->elem, m->saved);
+    }
+
+    if (snd_mixer_selem_has_playback_switch(m->elem))
+    {
+        snd_mixer_selem_set_playback_switch_all(m->elem, m->saved_switch);
+    }
+
+    snd_mixer_close(m->handle);
+    free(m);
+}

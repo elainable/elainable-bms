@@ -23,4 +23,8 @@ int     el_linux_snd_hw_apply(void *pcm, unsigned int *rate, unsigned int *chann
 
 void    el_linux_snd_devices(el_linux_snd_device_fn fn, void *user);
 
+int     el_linux_snd_mixer_open(void **mixer, const char *card);
+void    el_linux_snd_mixer_gain(void *mixer, int gain);
+void    el_linux_snd_mixer_close(void *mixer);
+
 #endif

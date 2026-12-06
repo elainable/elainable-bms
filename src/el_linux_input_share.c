@@ -21,7 +21,7 @@ union share_control {
     struct cmsghdr  align;
 };
 
-int el_linux_input_fds_send(const char *path, el_input_fds *fds)
+int el_linux_input_fds_send(const char *path, el_sys_input_fds *fds)
 {
     struct sockaddr_un addr = { .sun_family = AF_UNIX };
     union share_control control;
@@ -66,7 +66,7 @@ int el_linux_input_fds_send(const char *path, el_input_fds *fds)
     return !sent;
 }
 
-static int fds_receive(int sock, el_input_fds *out)
+static int fds_receive(int sock, el_sys_input_fds *out)
 {
     union share_control control;
     char count;
@@ -137,7 +137,7 @@ static void program_path(char *out, size_t size)
     snprintf(out, size, "%s/%s", exe, PROGRAM_NAME);
 }
 
-static int program_wait(int sock, pid_t pid, el_input_fds *out)
+static int program_wait(int sock, pid_t pid, el_sys_input_fds *out)
 {
     struct pollfd p = { .fd = sock, .events = POLLIN };
     int exited = 0;
@@ -158,7 +158,7 @@ static int program_wait(int sock, pid_t pid, el_input_fds *out)
     }
 }
 
-int el_linux_input_keyboard_request(el_input_fds *out)
+int el_linux_input_keyboard_request(el_sys_input_fds *out)
 {
     char path[sizeof(((struct sockaddr_un *)0)->sun_path)];
     char program[PATH_MAX + sizeof(PROGRAM_NAME) + 1];

@@ -1,9 +1,9 @@
-#include "el_audio.h"
+#include "el_system_audio.h"
 #include "el_lib_math.h"
 
-void el_audio_mix_voice(struct el_audio_voice *v, int64_t now, int32_t *mix, unsigned long period, unsigned int channels)
+void el_sys_audio_mix_voice(struct el_sys_audio_voice *v, int64_t now, int32_t *mix, unsigned long period, unsigned int channels)
 {
-    const struct el_audio_data *d = v->data;
+    const struct el_sys_audio_data *d = v->data;
 
     if (v->start >= now + (int64_t)period || v->pos >= d->frames)
     {
@@ -55,7 +55,7 @@ void el_audio_mix_voice(struct el_audio_voice *v, int64_t now, int32_t *mix, uns
     v->pos += count;
 }
 
-void el_audio_mix_float(int32_t *mix, const float *in, unsigned long n)
+void el_sys_audio_mix_float(int32_t *mix, const float *in, unsigned long n)
 {
     for (unsigned long i = 0; i < n; i++)
     {
@@ -63,7 +63,7 @@ void el_audio_mix_float(int32_t *mix, const float *in, unsigned long n)
     }
 }
 
-void el_audio_mix_clamp(const int32_t *mix, int16_t *out, unsigned long n)
+void el_sys_audio_mix_clamp(const int32_t *mix, int16_t *out, unsigned long n)
 {
     for (unsigned long i = 0; i < n; i++)
     {
@@ -71,7 +71,7 @@ void el_audio_mix_clamp(const int32_t *mix, int16_t *out, unsigned long n)
     }
 }
 
-void el_audio_mix_gain(int16_t *out, unsigned long n, int gain)
+void el_sys_audio_mix_gain(int16_t *out, unsigned long n, int gain)
 {
     if (gain == 65536)
     {

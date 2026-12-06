@@ -1,4 +1,4 @@
-#include "el_sound.h"
+#include "el_system_sound.h"
 #ifdef EL_TEST_LINUX_SOUND_ADJUST
 
 #include "el_linux.h"
@@ -20,7 +20,7 @@ int main(void)
     const char *period = getenv("EL_SOUND_PERIOD");
     const char *periods = getenv("EL_SOUND_PERIODS");
 
-    struct el_sound_chunk sound_chunk = {
+    struct el_sys_sound_chunk sound_chunk = {
         .rate = 48000,
         .channels = 2,
         .period = period && period[0] ? strtoul(period, NULL, 10) : 128,

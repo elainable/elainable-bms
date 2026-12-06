@@ -3,12 +3,12 @@
 #ifndef EL_GAME_SOUND_H
 #define EL_GAME_SOUND_H
 
-#include "el_audio.h"
+#include "el_system_audio.h"
 #include "el_bms.h"
 #include "el_lib_async.h"
 
 struct el_game_sound {
-    struct el_audio_data    *wav[EL_BMS_ID_MAX];
+    struct el_sys_audio_data    *wav[EL_BMS_ID_MAX];
     el_lib_async_atomic     ready[EL_BMS_ID_MAX];
     int                     order[EL_BMS_ID_MAX];
     int                     count;
@@ -29,6 +29,6 @@ void    el_game_sound_free(struct el_game_sound *sound);
 float   el_game_sound_progress(void);
 void    el_game_sound_cache_free(void);
 
-struct el_audio_data *el_game_sound_get(struct el_game_sound *sound, int id);
+struct el_sys_audio_data *el_game_sound_get(struct el_game_sound *sound, int id);
 
 #endif

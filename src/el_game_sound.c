@@ -17,7 +17,7 @@
 
 struct cache_entry {
     char                    *name;
-    struct el_audio_data    *data;
+    struct el_sys_audio_data    *data;
 };
 
 static EL_LIB_VEC(struct cache_entry) cache;
@@ -61,17 +61,17 @@ static int sound_path(char *out, size_t size, const char *dir, const char *name)
     return strcmp(converted, name) ? sound_path(out, size, dir, converted) : 1;
 }
 
-static struct el_audio_data *sound_load(const char *dir, const char *name, int rate)
+static struct el_sys_audio_data *sound_load(const char *dir, const char *name, int rate)
 {
     char path[1024];
-    struct el_audio_data *d = calloc(1, sizeof(*d));
+    struct el_sys_audio_data *d = calloc(1, sizeof(*d));
 
     if (!d)
     {
         return NULL;
     }
 
-    if (sound_path(path, sizeof(path), dir, name) || el_atd_init(path, d) || el_audio_resample(d, rate))
+    if (sound_path(path, sizeof(path), dir, name) || el_atd_init(path, d) || el_sys_audio_resample(d, rate))
     {
         free(d->samples);
         free(d);
@@ -98,7 +98,7 @@ static void cache_clear(void)
     cache_dir[0] = '\0';
 }
 
-static int cache_find(const char *name, struct el_audio_data **out)
+static int cache_find(const char *name, struct el_sys_audio_data **out)
 {
     int found = 0;
 
@@ -118,7 +118,7 @@ static int cache_find(const char *name, struct el_audio_data **out)
     return found;
 }
 
-static void cache_add(const char *name, struct el_audio_data *data)
+static void cache_add(const char *name, struct el_sys_audio_data *data)
 {
     struct cache_entry entry = { .name = strdup(name), .data = data };
 
@@ -132,7 +132,7 @@ static void load_one(int index, void *arg)
     struct el_game_sound *s = arg;
     int id = s->order[index];
     const char *name = s->bms->wav[id];
-    struct el_audio_data *data = NULL;
+    struct el_sys_audio_data *data = NULL;
 
     if (el_lib_async_atomic_get(&s->cancel))
     {
@@ -262,7 +262,7 @@ int el_game_sound_done(struct el_game_sound *sound)
     return el_lib_async_atomic_get(&sound->loaded) >= sound->count;
 }
 
-struct el_audio_data *el_game_sound_get(struct el_game_sound *sound, int id)
+struct el_sys_audio_data *el_game_sound_get(struct el_game_sound *sound, int id)
 {
     if (id <= 0 || id >= EL_BMS_ID_MAX || !el_lib_async_atomic_get(&sound->ready[id]))
     {

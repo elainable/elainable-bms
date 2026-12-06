@@ -4,7 +4,7 @@
 
 #include "el_atd.h"
 #include "el_linux.h"
-#include "el_sound.h"
+#include "el_system_sound.h"
 #include "el_linux_snd.h"
 #include <signal.h>
 #include <stdio.h>
@@ -108,7 +108,7 @@ int main(int argc, char **argv)
         el_linux_sound_device_set(alsa_device);
     }
 
-    struct el_audio_data data;
+    struct el_sys_audio_data data;
     if (el_atd_init(file, &data))
     {
         printf("failed load %s\n", file);
@@ -116,14 +116,14 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    struct el_sound_chunk chunk = {
+    struct el_sys_sound_chunk chunk = {
         .rate = data.rate,
         .channels = data.channels,
         .period = 128,
         .periods = 3,
     };
 
-    if (el_sound_open(&chunk))
+    if (el_sys_sound_open(&chunk))
     {
         printf("failed open %s\n", el_linux_sound_device_get());
         free(data.samples);
@@ -137,8 +137,8 @@ int main(int argc, char **argv)
     printf("chunk: %u Hz, %u ch, period %lu x %u\n",
            chunk.rate, chunk.channels, chunk.period, chunk.periods);
 
-    el_sound_write(&data);
-    el_sound_close();
+    el_sys_sound_write(&data);
+    el_sys_sound_close();
 
     printf("done\n");
 

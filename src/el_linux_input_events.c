@@ -11,7 +11,7 @@
 
 #define LINUX_DEV_INPUT "/dev/input"
 
-int el_linux_input_events_get(el_input_fds *out)
+int el_linux_input_events_get(el_sys_input_fds *out)
 {
     DIR *dev_input = opendir(LINUX_DEV_INPUT);
 

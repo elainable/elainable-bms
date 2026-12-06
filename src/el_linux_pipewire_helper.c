@@ -4,16 +4,16 @@
 
 #define BLOCK 1024
 
-static void ring_trim(struct el_audio_ring *ring, unsigned long keep)
+static void ring_trim(struct el_sys_audio_ring *ring, unsigned long keep)
 {
     float skip[BLOCK];
-    unsigned long used = el_audio_ring_used(ring);
+    unsigned long used = el_sys_audio_ring_used(ring);
 
     while (used > keep)
     {
         unsigned long n = used - keep < BLOCK ? used - keep : BLOCK;
 
-        used -= el_audio_ring_read(ring, skip, n);
+        used -= el_sys_audio_ring_read(ring, skip, n);
     }
 }
 
@@ -24,7 +24,7 @@ static void stream_fill(struct el_linux_pipewire_stream *s, float *dst, unsigned
         ring_trim(s->ring, n * 2);
     }
 
-    unsigned long got = el_audio_ring_read(s->ring, dst, n);
+    unsigned long got = el_sys_audio_ring_read(s->ring, dst, n);
 
     if (got < n)
     {
@@ -43,7 +43,7 @@ static void on_process(void *user, float *samples, unsigned long n)
     }
     else
     {
-        el_audio_ring_write(s->ring, samples, n);
+        el_sys_audio_ring_write(s->ring, samples, n);
     }
 }
 
@@ -102,7 +102,7 @@ void el_linux_pipewire_stream_close(struct el_linux_pipewire_stream *stream)
     stream->stream = NULL;
 }
 
-void el_linux_pipewire_ring_push(struct el_audio_ring *ring, const int16_t *in, unsigned long n)
+void el_linux_pipewire_ring_push(struct el_sys_audio_ring *ring, const int16_t *in, unsigned long n)
 {
     float block[BLOCK];
 
@@ -115,7 +115,7 @@ void el_linux_pipewire_ring_push(struct el_audio_ring *ring, const int16_t *in, 
             block[i] = in[i] / 32768.0f;
         }
 
-        el_audio_ring_write(ring, block, count);
+        el_sys_audio_ring_write(ring, block, count);
         in += count;
         n -= count;
     }

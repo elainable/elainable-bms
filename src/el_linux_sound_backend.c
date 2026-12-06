@@ -1,9 +1,9 @@
-#include "el_audio.h"
+#include "el_system_audio.h"
 #include "el_linux.h"
 #include "el_linux_snd.h"
 #include "el_debug.h"
 
-int el_linux_sound_open(struct el_linux_sound_out *out, struct el_sound_chunk chunk)
+int el_linux_sound_open(struct el_linux_sound_out *out, struct el_sys_sound_chunk chunk)
 {
     const char *id = el_linux_sound_device_get();
     void *pcm;
@@ -29,7 +29,7 @@ int el_linux_sound_open(struct el_linux_sound_out *out, struct el_sound_chunk ch
     return 0;
 }
 
-int el_linux_sound_write(struct el_linux_sound_out *out, const struct el_audio_data *data)
+int el_linux_sound_write(struct el_linux_sound_out *out, const struct el_sys_audio_data *data)
 {
     return el_linux_snd_write(out->pcm, data->samples, data->frames, out->chunk.channels, &out->underruns);
 }

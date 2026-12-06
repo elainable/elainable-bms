@@ -14,7 +14,7 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    struct el_audio_data s;
+    struct el_sys_audio_data s;
     if (el_atd_init(argv[1], &s))
     {
         printf("failed load %s\n", argv[1]);

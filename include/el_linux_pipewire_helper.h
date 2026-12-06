@@ -1,7 +1,7 @@
 #ifndef EL_LINUX_PIPEWIRE_HELPER_H
 #define EL_LINUX_PIPEWIRE_HELPER_H
 
-#include "el_audio_ring.h"
+#include "el_system_audio_ring.h"
 #include "el_lib_async.h"
 #include "el_linux_pw.h"
 #include <stdint.h>
@@ -13,7 +13,7 @@ struct el_linux_pipewire_ctx {
 struct el_linux_pipewire_stream_config {
     const char                  *name;
     struct el_linux_pw_props    *props;
-    struct el_audio_ring        *ring;
+    struct el_sys_audio_ring        *ring;
     unsigned int                rate;
     unsigned int                channels;
     int                         output;
@@ -23,7 +23,7 @@ struct el_linux_pipewire_stream_config {
 
 struct el_linux_pipewire_stream {
     struct el_linux_pw_stream   *stream;
-    struct el_audio_ring        *ring;
+    struct el_sys_audio_ring        *ring;
     unsigned int                channels;
     int                         output;
     int                         trim;
@@ -42,6 +42,6 @@ int     el_linux_pipewire_stream_open(
 );
 void    el_linux_pipewire_stream_close(struct el_linux_pipewire_stream *stream);
 
-void    el_linux_pipewire_ring_push(struct el_audio_ring *ring, const int16_t *in, unsigned long n);
+void    el_linux_pipewire_ring_push(struct el_sys_audio_ring *ring, const int16_t *in, unsigned long n);
 
 #endif

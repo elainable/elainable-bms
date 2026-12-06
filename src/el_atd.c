@@ -45,7 +45,7 @@ static sf_count_t atd_quant(SNDFILE *sf, const SF_INFO *info, int16_t *out)
     return total;
 }
 
-int el_atd_init(const char *path, struct el_audio_data *out)
+int el_atd_init(const char *path, struct el_sys_audio_data *out)
 {
     SF_INFO info = {0};
     SNDFILE *sf = sf_open(path, SFM_READ, &info);

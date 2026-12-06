@@ -1,5 +1,5 @@
 #include "el_linux_input.h"
-#include "el_input.h"
+#include "el_system_input.h"
 #include <poll.h>
 #include <linux/input.h>
 #include <unistd.h>
@@ -7,7 +7,7 @@
 #define POLL_MAX 64
 #define EVENT_MAX 64
 
-static void events_read(int fd, el_input_event_callback callback, void *user)
+static void events_read(int fd, el_sys_input_event_callback callback, void *user)
 {
     struct input_event evs[EVENT_MAX];
     ssize_t n;
@@ -23,7 +23,7 @@ static void events_read(int fd, el_input_event_callback callback, void *user)
                 continue;
             }
 
-            struct el_input_data data = {
+            struct el_sys_input_data data = {
                 .time_us = (long long)evs[i].time.tv_sec * 1000000 + evs[i].time.tv_usec,
                 .code = evs[i].code,
                 .pressed = evs[i].value,
@@ -40,9 +40,9 @@ static void events_read(int fd, el_input_event_callback callback, void *user)
 }
 
 int el_linux_input_poll(
-    el_input_fds *fds,
+    el_sys_input_fds *fds,
     int timeout_ms,
-    el_input_event_callback callback,
+    el_sys_input_event_callback callback,
     void *user
 )
 {

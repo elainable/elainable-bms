@@ -1,7 +1,7 @@
 #include "el_debug.h"
 #include "el_linux.h"
 #include "el_linux_snd.h"
-#include "el_sound.h"
+#include "el_system_sound.h"
 
 int el_linux_sound_chunk_min(const char *id, unsigned int rate, unsigned long *out)
 {
@@ -25,7 +25,7 @@ int el_linux_sound_chunk_min(const char *id, unsigned int rate, unsigned long *o
     return 0;
 }
 
-int el_linux_sound_chunk_apply(void *pcm, struct el_sound_chunk *out)
+int el_linux_sound_chunk_apply(void *pcm, struct el_sys_sound_chunk *out)
 {
     unsigned int rate = out->rate;
     unsigned int channels = out->channels;

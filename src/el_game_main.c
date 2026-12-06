@@ -2,9 +2,9 @@
 
 
 #include "el_debug.h"
-#include "el_input.h"
+#include "el_system_input.h"
 #include "el_linux.h"
-#include "el_audio.h"
+#include "el_system_audio.h"
 #include "el_bms.h"
 #include "el_game_config.h"
 #include "el_game_gui.h"
@@ -19,7 +19,7 @@
 #include "el_game_bga.h"
 #include "el_game_text.h"
 #include "el_game_sound.h"
-#include "el_sound.h"
+#include "el_system_sound.h"
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,7 +38,7 @@ static void on_signal(int sig)
 
 static struct el_game_config config;
 
-static void on_key(const struct el_input_data *data, void *user)
+static void on_key(const struct el_sys_input_data *data, void *user)
 {
     (void)user;
 
@@ -276,7 +276,7 @@ int main(int argc, char **argv)
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
 
-    el_input_fds fds = {0};
+    el_sys_input_fds fds = {0};
     el_linux_input_keyboard_request(&fds);
 
     if (el_linux_root_drop())
@@ -293,8 +293,8 @@ int main(int argc, char **argv)
 
     session_env();
 
-    el_input_event_register(on_key);
-    el_input_worker_init(el_linux_input_worker, &fds);
+    el_sys_input_event_register(on_key);
+    el_sys_input_worker_init(el_linux_input_worker, &fds);
 
     el_game_gui_init();
 
@@ -303,14 +303,14 @@ int main(int argc, char **argv)
         el_game_gui_fullscreen();
     }
 
-    struct el_sound_chunk chunk = { .rate = RATE, .channels = 2, .period = 128, .periods = 3 };
+    struct el_sys_sound_chunk chunk = { .rate = RATE, .channels = 2, .period = 128, .periods = 3 };
     int failed = config.exclusive && el_linux_sound_alsa_setup();
 
     if (failed)
     {
         debug_error("failed alsa setup");
     }
-    else if (el_audio_scheduler_init(&chunk) || el_audio_schedule_play())
+    else if (el_sys_audio_scheduler_init(&chunk) || el_sys_audio_schedule_play())
     {
         debug_error("failed start audio");
         failed = 1;
@@ -334,12 +334,12 @@ int main(int argc, char **argv)
     }
 
     el_game_gui_free();
-    el_audio_scheduler_free();
+    el_sys_audio_scheduler_free();
     el_game_sfx_free();
     el_game_sound_cache_free();
     el_game_record_free();
     el_linux_sound_alsa_release();
-    el_input_worker_free();
+    el_sys_input_worker_free();
     el_linux_input_fds_free(&fds);
     el_lib_vec_free(&fds);
 

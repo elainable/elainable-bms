@@ -44,9 +44,9 @@ static int is_keyboard(int fd)
         && has_range(keys, KEY_Z, KEY_M);
 }
 
-int el_linux_input_keyboard_get(el_input_fds *out)
+int el_linux_input_keyboard_get(el_sys_input_fds *out)
 {
-    el_input_fds fds = {0};
+    el_sys_input_fds fds = {0};
     el_linux_input_events_get(&fds);
 
     while (fds.len)

@@ -2,9 +2,9 @@
 
 #define _DEFAULT_SOURCE
 
-#include "el_audio.h"
+#include "el_system_audio.h"
 #include "el_linux.h"
-#include "el_sound.h"
+#include "el_system_sound.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -25,11 +25,11 @@ static void bench(const char *name, double seconds, double buffer_ms)
     double sum = 0;
     long chunks = 0;
     long late = 0;
-    int64_t frame = el_audio_schedule_now();
+    int64_t frame = el_sys_audio_schedule_now();
 
     while (now_ms() - begin < seconds * 1000)
     {
-        int64_t f = el_audio_schedule_now();
+        int64_t f = el_sys_audio_schedule_now();
 
         if (f != frame)
         {
@@ -67,14 +67,14 @@ int main(void)
 
     const char *period = getenv("EL_SOUND_PERIOD");
 
-    struct el_sound_chunk chunk = {
+    struct el_sys_sound_chunk chunk = {
         .rate = 48000,
         .channels = 2,
         .period = period && period[0] ? strtoul(period, NULL, 10) : 128,
         .periods = 3,
     };
 
-    if (el_audio_scheduler_init(&chunk) || el_audio_schedule_play())
+    if (el_sys_audio_scheduler_init(&chunk) || el_sys_audio_schedule_play())
     {
         printf("failed start scheduler\n");
         return 1;
@@ -87,7 +87,7 @@ int main(void)
     printf("chunk: period %lu x %u = %.2f ms per chunk, %.2f ms buffer\n",
            chunk.period, chunk.periods, chunk_ms, buffer_ms);
 
-    struct el_audio_data silence = {
+    struct el_sys_audio_data silence = {
         .samples = calloc((size_t)chunk.rate * 4 * 2, sizeof(int16_t)),
         .frames = chunk.rate * 4,
         .channels = 2,
@@ -98,7 +98,7 @@ int main(void)
 
     for (int i = 0; i < 64; i++)
     {
-        el_audio_schedule_push(&silence, el_audio_schedule_now());
+        el_sys_audio_schedule_push(&silence, el_sys_audio_schedule_now());
     }
     bench("64 voices", 2, buffer_ms);
 
@@ -106,13 +106,13 @@ int main(void)
     int pushes = 0;
     while (now_ms() - begin < 2000)
     {
-        pushes += el_audio_schedule_push(&silence, el_audio_schedule_now()) == 0;
+        pushes += el_sys_audio_schedule_push(&silence, el_sys_audio_schedule_now()) == 0;
         usleep(1000);
     }
     printf("%-14s %d pushes accepted in 2 s while playing\n", "push spam", pushes);
     bench("after spam", 1, buffer_ms);
 
-    el_audio_scheduler_free();
+    el_sys_audio_scheduler_free();
     free(silence.samples);
 
     printf("done\n");
