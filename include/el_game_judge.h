@@ -10,6 +10,16 @@
 #define EL_GAME_JUDGE_GAUGE_CLEAR 80.0
 
 enum {
+    EL_GAME_GAUGE_ASSIST_EASY,
+    EL_GAME_GAUGE_EASY,
+    EL_GAME_GAUGE_NORMAL,
+    EL_GAME_GAUGE_HARD,
+    EL_GAME_GAUGE_EX_HARD,
+    EL_GAME_GAUGE_HAZARD,
+    EL_GAME_GAUGE_COUNT,
+};
+
+enum {
     EL_JUDGE_NONE,
     EL_JUDGE_PGREAT,
     EL_JUDGE_GREAT,
@@ -41,6 +51,14 @@ int         el_game_judge_note(size_t index);
 int         el_game_judge_held(size_t index);
 const char  *el_game_judge_name(int judge);
 int         el_game_judge_clear(void);
+int         el_game_judge_failed(void);
+void        el_game_judge_gauge_type(int type);
+int         el_game_judge_gauge(void);
+double      el_game_judge_gauge_border(void);
+int         el_game_judge_gauge_survival(int type);
+const char  *el_game_judge_gauge_name(int type);
+const char  *el_game_judge_gauge_key(int type);
+void        el_game_judge_gauge_color(int type, int above, unsigned char rgb[3]);
 
 const struct el_game_judge_score *el_game_judge_score(void);
 

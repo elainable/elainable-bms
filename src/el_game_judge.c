@@ -7,10 +7,10 @@
 #include <string.h>
 
 #define PRESS_MAX 256
-#define GAUGE_MIN 2.0
 #define GAUGE_MAX 100.0
-#define GAUGE_BAD 2.0
-#define GAUGE_POOR 6.0
+#define SURVIVAL_GAIN 0.16
+#define RESCUE_BELOW 30.0
+#define RESCUE_RATE 0.6
 #define LANES 8
 
 struct press {
@@ -21,6 +21,31 @@ struct press {
 
 static const int window_ms[EL_JUDGE_COUNT] = { 0, 20, 60, 120, 200, 0 };
 static const char *names[EL_JUDGE_COUNT] = { "", "PGREAT", "GREAT", "GOOD", "BAD", "POOR" };
+
+struct gauge_rule {
+    const char  *name;
+    const char  *key;
+    double      start;
+    double      min;
+    double      border;
+    double      good;
+    double      bad;
+    double      poor;
+    int         survival;
+    int         rescue;
+};
+
+static const struct gauge_rule rules[EL_GAME_GAUGE_COUNT] = {
+    { "ASSIST EASY", "assist_easy", 20.0, 2.0, 60.0, 0.5, 1.6, 4.8, 0, 0 },
+    { "EASY", "easy", 20.0, 2.0, 80.0, 0.5, 1.6, 4.8, 0, 0 },
+    { "GROOVE", "normal", 20.0, 2.0, 80.0, 0.5, 2.0, 6.0, 0, 0 },
+    { "HARD", "hard", 100.0, 0.0, 0.0, 0.25, 6.0, 10.0, 1, 1 },
+    { "EX-HARD", "ex_hard", 100.0, 0.0, 0.0, 0.0, 12.0, 20.0, 1, 0 },
+    { "HAZARD", "hazard", 100.0, 0.0, 0.0, 0.0, GAUGE_MAX, GAUGE_MAX, 1, 0 },
+};
+
+static int gauge_type = EL_GAME_GAUGE_NORMAL;
+static int gauge_failed;
 
 static const struct el_bms *chart;
 static unsigned char *state;
@@ -36,26 +61,47 @@ static int press_count;
 
 static void gauge_add(double delta)
 {
+    const struct gauge_rule *rule = &rules[gauge_type];
+
+    if (gauge_failed)
+    {
+        return;
+    }
+
+    if (delta < 0 && rule->rescue && score.gauge < RESCUE_BELOW)
+    {
+        delta *= RESCUE_RATE;
+    }
+
     score.gauge += delta;
-    score.gauge = score.gauge < GAUGE_MIN ? GAUGE_MIN : score.gauge > GAUGE_MAX ? GAUGE_MAX : score.gauge;
+    score.gauge = score.gauge < rule->min ? rule->min : score.gauge > GAUGE_MAX ? GAUGE_MAX : score.gauge;
+
+    if (rule->survival && score.gauge <= 0)
+    {
+        score.gauge = 0;
+        gauge_failed = 1;
+    }
 }
 
 static void gauge_judge(int judge)
 {
+    const struct gauge_rule *rule = &rules[gauge_type];
+    double gain = rule->survival ? SURVIVAL_GAIN : gauge_gain;
+
     switch (judge)
     {
     case EL_JUDGE_PGREAT:
     case EL_JUDGE_GREAT:
-        gauge_add(gauge_gain);
+        gauge_add(gain);
         break;
     case EL_JUDGE_GOOD:
-        gauge_add(gauge_gain / 2);
+        gauge_add(gain * rule->good);
         break;
     case EL_JUDGE_BAD:
-        gauge_add(-GAUGE_BAD);
+        gauge_add(-rule->bad);
         break;
     case EL_JUDGE_POOR:
-        gauge_add(-GAUGE_POOR);
+        gauge_add(-rule->poor);
         break;
     }
 }
@@ -94,7 +140,7 @@ static void judge_drop(size_t i, int64_t frame)
     score.combo = 0;
     score.last = EL_JUDGE_POOR;
     score.last_frame = frame;
-    gauge_add(-GAUGE_POOR);
+    gauge_judge(EL_JUDGE_POOR);
 }
 
 static void release_judge(int lane, int64_t frame)
@@ -188,7 +234,8 @@ int el_game_judge_init(const struct el_bms *bms, int rate)
 
     memset(&score, 0, sizeof(score));
     score.last_frame = INT64_MIN / 2;
-    score.gauge = EL_GAME_JUDGE_GAUGE_START;
+    score.gauge = rules[gauge_type].start;
+    gauge_failed = 0;
 
     double notes = (double)bms->notes.len;
     gauge_gain = notes > 0 ? 7.605 * notes / (0.01 * notes + 6.5) / notes : 0;
@@ -270,7 +317,62 @@ int el_game_judge_note(size_t index)
 
 int el_game_judge_clear(void)
 {
-    return score.gauge >= EL_GAME_JUDGE_GAUGE_CLEAR;
+    if (rules[gauge_type].survival)
+    {
+        return !gauge_failed && score.gauge > 0;
+    }
+
+    return score.gauge >= rules[gauge_type].border;
+}
+
+int el_game_judge_failed(void)
+{
+    return gauge_failed;
+}
+
+void el_game_judge_gauge_type(int type)
+{
+    gauge_type = type >= 0 && type < EL_GAME_GAUGE_COUNT ? type : EL_GAME_GAUGE_NORMAL;
+}
+
+int el_game_judge_gauge(void)
+{
+    return gauge_type;
+}
+
+double el_game_judge_gauge_border(void)
+{
+    return rules[gauge_type].border;
+}
+
+int el_game_judge_gauge_survival(int type)
+{
+    return type >= 0 && type < EL_GAME_GAUGE_COUNT && rules[type].survival;
+}
+
+const char *el_game_judge_gauge_name(int type)
+{
+    return type >= 0 && type < EL_GAME_GAUGE_COUNT ? rules[type].name : "";
+}
+
+void el_game_judge_gauge_color(int type, int above, unsigned char rgb[3])
+{
+    static const unsigned char colors[EL_GAME_GAUGE_COUNT][2][3] = {
+        { { 150, 100, 220 }, { 205, 130, 255 } },
+        { { 70, 180, 110 }, { 120, 235, 120 } },
+        { { 102, 191, 255 }, { 230, 41, 55 } },
+        { { 235, 60, 60 }, { 235, 60, 60 } },
+        { { 250, 200, 40 }, { 250, 200, 40 } },
+        { { 235, 70, 200 }, { 235, 70, 200 } },
+    };
+
+    type = type >= 0 && type < EL_GAME_GAUGE_COUNT ? type : EL_GAME_GAUGE_NORMAL;
+    memcpy(rgb, colors[type][above ? 1 : 0], 3);
+}
+
+const char *el_game_judge_gauge_key(int type)
+{
+    return type >= 0 && type < EL_GAME_GAUGE_COUNT ? rules[type].key : "";
 }
 
 int el_game_judge_held(size_t index)

@@ -14,15 +14,7 @@ static const char *ranks[] = { "F", "E", "D", "C", "B", "A", "AA", "AAA" };
 
 static Color judge_color(int judge)
 {
-    switch (judge)
-    {
-    case EL_JUDGE_PGREAT: return SKYBLUE;
-    case EL_JUDGE_GREAT: return GOLD;
-    case EL_JUDGE_GOOD: return GREEN;
-    case EL_JUDGE_BAD: return PURPLE;
-    }
-
-    return RED;
+    return el_game_gui_judge_color(judge);
 }
 
 static Color rank_color(const char *rank)
@@ -56,6 +48,8 @@ void el_game_result_make(struct el_game_result *out, const char *title, const ch
     out->ex = s->counts[EL_JUDGE_PGREAT] * 2 + s->counts[EL_JUDGE_GREAT];
     out->gauge = s->gauge;
     out->clear = el_game_judge_clear();
+    out->gauge_type = el_game_judge_gauge();
+    out->full_combo = notes > 0 && !s->counts[EL_JUDGE_BAD] && !s->counts[EL_JUDGE_POOR];
 }
 
 const char *el_game_result_rank(const struct el_game_result *result)
@@ -79,7 +73,40 @@ const char *el_game_result_rank(const struct el_game_result *result)
 
 static void text_center(const char *text, int y, int size, Color color)
 {
-    DrawText(text, CENTER_X - MeasureText(text, size) / 2, y, size, color);
+    el_game_gui_text(text, CENTER_X - el_game_gui_text_width(text, size) / 2, y, size, color);
+}
+
+static const char *lamp_name(const struct el_game_result *r)
+{
+    static const char *names[EL_GAME_GAUGE_COUNT] = {
+        "ASSIST CLEAR", "EASY CLEAR", "CLEAR", "HARD CLEAR", "EX-HARD CLEAR", "HAZARD CLEAR",
+    };
+
+    if (!r->clear)
+    {
+        return "FAILED";
+    }
+
+    return r->full_combo ? "FULL COMBO" : names[r->gauge_type];
+}
+
+static Color lamp_color(const struct el_game_result *r)
+{
+    unsigned char rgb[3];
+
+    if (!r->clear)
+    {
+        return RED;
+    }
+
+    if (r->full_combo)
+    {
+        return (Color){ 120, 255, 240, 255 };
+    }
+
+    el_game_judge_gauge_color(r->gauge_type, 1, rgb);
+
+    return r->gauge_type == EL_GAME_GAUGE_NORMAL ? GOLD : (Color){ rgb[0], rgb[1], rgb[2], 255 };
 }
 
 static void result_draw(const struct el_game_result *r)
@@ -92,25 +119,32 @@ static void result_draw(const struct el_game_result *r)
     text_center(r->title, 100, 28, RAYWHITE);
     text_center(r->artist, 136, 20, GRAY);
 
-    DrawText(rank, LEFT_X, 220, 160, rank_color(rank));
-    DrawText(r->clear ? "CLEAR" : "FAILED", LEFT_X + 300, 250, 48, r->clear ? GOLD : RED);
-    DrawText(TextFormat("GROOVE %.1f %%", r->gauge), LEFT_X + 300, 310, 24, r->clear ? RED : SKYBLUE);
-    DrawText(TextFormat("EX SCORE  %d / %d", r->ex, max), LEFT_X, 420, 26, RAYWHITE);
-    DrawText(TextFormat("%.2f %%", percent), LEFT_X, 456, 26, LIGHTGRAY);
-    DrawText(TextFormat("MAX COMBO  %d / %d", r->max_combo, r->notes), LEFT_X, 510, 26, RAYWHITE);
+    el_game_gui_text(rank, LEFT_X, 220, 160, rank_color(rank));
+    int lamp_size = 48;
+
+    while (lamp_size > 20 && el_game_gui_text_width(lamp_name(r), lamp_size) > RIGHT_X - (LEFT_X + 300) - 30)
+    {
+        lamp_size -= 2;
+    }
+
+    el_game_gui_text(lamp_name(r), LEFT_X + 300, 250 + (48 - lamp_size) / 2, lamp_size, lamp_color(r));
+    el_game_gui_text(TextFormat("%s %.1f %%", el_game_judge_gauge_name(r->gauge_type), r->gauge), LEFT_X + 300, 310, 24, LIGHTGRAY);
+    el_game_gui_text(TextFormat("EX SCORE  %d / %d", r->ex, max), LEFT_X, 420, 26, RAYWHITE);
+    el_game_gui_text(TextFormat("%.2f %%", percent), LEFT_X, 456, 26, LIGHTGRAY);
+    el_game_gui_text(TextFormat("MAX COMBO  %d / %d", r->max_combo, r->notes), LEFT_X, 510, 26, RAYWHITE);
 
     for (int j = EL_JUDGE_PGREAT; j < EL_JUDGE_COUNT; j++)
     {
         int y = 220 + (j - EL_JUDGE_PGREAT) * 44;
 
-        DrawText(el_game_judge_name(j), RIGHT_X, y, 30, judge_color(j));
-        DrawText(TextFormat("%5d", r->counts[j]), RIGHT_X + 220, y, 30, RAYWHITE);
+        el_game_gui_text(el_game_judge_name(j), RIGHT_X, y, 30, judge_color(j));
+        el_game_gui_text(TextFormat("%5d", r->counts[j]), RIGHT_X + 220, y, 30, RAYWHITE);
     }
 
-    DrawText("FAST", RIGHT_X, 466, 26, (Color){ 80, 160, 255, 255 });
-    DrawText(TextFormat("%5d", r->fast), RIGHT_X + 220, 466, 26, RAYWHITE);
-    DrawText("SLOW", RIGHT_X, 502, 26, (Color){ 255, 80, 80, 255 });
-    DrawText(TextFormat("%5d", r->slow), RIGHT_X + 220, 502, 26, RAYWHITE);
+    el_game_gui_text("FAST", RIGHT_X, 466, 26, (Color){ 80, 160, 255, 255 });
+    el_game_gui_text(TextFormat("%5d", r->fast), RIGHT_X + 220, 466, 26, RAYWHITE);
+    el_game_gui_text("SLOW", RIGHT_X, 502, 26, (Color){ 255, 80, 80, 255 });
+    el_game_gui_text(TextFormat("%5d", r->slow), RIGHT_X + 220, 502, 26, RAYWHITE);
 
     text_center("ENTER to continue", 660, 20, GRAY);
 }

@@ -15,6 +15,8 @@ struct el_game_result {
     int     slow;
     int     ex;
     int     clear;
+    int     full_combo;
+    int     gauge_type;
     double  gauge;
 };
 

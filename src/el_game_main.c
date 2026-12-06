@@ -8,6 +8,7 @@
 #include "el_bms.h"
 #include "el_game_config.h"
 #include "el_game_gui.h"
+#include "el_game_judge.h"
 #include "el_game_keymap.h"
 #include "el_game_play.h"
 #include "el_game_result.h"
@@ -117,7 +118,7 @@ static int play_song(const char *file, int offset_ms, int64_t delay)
 
             state = el_game_gui_frame(now);
 
-            if (el_game_play_finished(now))
+            if (el_game_play_finished(now) || el_game_judge_failed())
             {
                 finished = 1;
                 break;
@@ -165,6 +166,12 @@ static void select_loop(int64_t delay)
     while (!stop)
     {
         int state = el_game_select_frame(path, sizeof(path));
+
+        if (config.gauge != el_game_judge_gauge())
+        {
+            config.gauge = el_game_judge_gauge();
+            el_game_config_save(&config);
+        }
 
         if (state == EL_GAME_GUI_QUIT || state == EL_GAME_GUI_BACK)
         {

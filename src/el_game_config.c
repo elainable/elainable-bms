@@ -5,6 +5,8 @@
 #include "el_game_config.h"
 #include "el_debug.h"
 #include "el_game_gui.h"
+#include "el_game_judge.h"
+#include "el_game_skin.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,6 +73,19 @@ static void dir_make(const char *path)
     }
 }
 
+const char *el_game_config_home(void)
+{
+    struct passwd *pw = getpwuid(user_uid());
+    const char *home = pw ? pw->pw_dir : getenv("HOME");
+
+    return home ? home : "/";
+}
+
+void el_game_config_own(const char *path)
+{
+    user_own(path);
+}
+
 const char *el_game_config_path(void)
 {
     const char *xdg = getenv("XDG_CONFIG_HOME");
@@ -97,7 +112,9 @@ void el_game_config_default(struct el_game_config *config)
     memset(config, 0, sizeof(*config));
     config->scroll_speed = DEFAULT_SPEED;
     config->exclusive = 1;
+    config->gauge = EL_GAME_GAUGE_NORMAL;
     config->fps = EL_GAME_FPS_MONITOR;
+    snprintf(config->skin, sizeof(config->skin), "%s", EL_GAME_SKIN_BUILTIN);
     config->folder_count = 1;
     snprintf(config->folders[0], sizeof(config->folders[0]), "%s", DEFAULT_SONGS);
 
@@ -142,6 +159,16 @@ static void config_set(struct el_game_config *config, const char *key, const cha
     {
         config->fullscreen = atoi(value) != 0;
     }
+    else if (!strcmp(key, "gauge"))
+    {
+        for (int i = 0; i < EL_GAME_GAUGE_COUNT; i++)
+        {
+            if (!strcmp(value, el_game_judge_gauge_key(i)))
+            {
+                config->gauge = i;
+            }
+        }
+    }
     else if (!strcmp(key, "audio"))
     {
         config->exclusive = strcmp(value, "shared") != 0;
@@ -169,6 +196,10 @@ static void config_set(struct el_game_config *config, const char *key, const cha
     else if (!strcmp(key, "scaling"))
     {
         config->sharp = !strcmp(value, "sharp");
+    }
+    else if (!strcmp(key, "skin"))
+    {
+        snprintf(config->skin, sizeof(config->skin), "%s", value);
     }
     else if (!strcmp(key, "show_fps"))
     {
@@ -242,9 +273,11 @@ int el_game_config_save(const struct el_game_config *config)
     fprintf(f, "scroll_speed = %d\n", config->scroll_speed);
     fprintf(f, "fullscreen = %d\n", config->fullscreen);
     fprintf(f, "audio = %s\n", config->exclusive ? "exclusive" : "shared");
+    fprintf(f, "gauge = %s\n", el_game_judge_gauge_key(config->gauge));
     fprintf(f, "fps = %s\n", fps_names[config->fps]);
     fprintf(f, "scaling = %s\n", config->sharp ? "sharp" : "smooth");
-    fprintf(f, "show_fps = %d\n\n", config->show_fps);
+    fprintf(f, "show_fps = %d\n", config->show_fps);
+    fprintf(f, "skin = %s\n\n", config->skin);
 
     for (int i = 0; i < config->folder_count; i++)
     {
@@ -278,6 +311,10 @@ void el_game_config_apply(const struct el_game_config *config)
 
     el_game_gui_speed(config->scroll_speed);
     el_game_gui_display(config->fps, config->sharp, config->show_fps);
+    el_game_judge_gauge_type(config->gauge);
+    el_game_skin_template();
+    el_game_skin_load(config->skin);
+    el_game_gui_skin_apply();
 }
 
 const char *el_game_config_fps_name(int fps)
