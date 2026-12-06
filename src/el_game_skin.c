@@ -34,6 +34,17 @@ static const struct el_game_skin builtin = {
     .judge_size = 36,
     .gauge_y = 70,
     .background_dim = 0,
+    .bomb_size = 100,
+    .bomb_time = 260,
+    .deck_style = EL_GAME_SKIN_DECK_BARS,
+    .deck_height = 48,
+    .lane_cover = 0,
+    .hud_style = EL_GAME_SKIN_HUD_SIMPLE,
+    .bga_show = 1,
+    .bga_dim = 0,
+    .select_style = EL_GAME_SKIN_SELECT_PANELS,
+    .bar_height = 52,
+    .sound_volume = 70,
     .show_fast_slow = 1,
     .note_tint = 1,
     .background = { 0, 0, 0, 255 },
@@ -67,6 +78,7 @@ static const struct el_game_skin builtin = {
 #define INI_MAX_LINES 2000
 #define IMAGE_MAX_BYTES (32L * 1024 * 1024)
 #define FONT_MAX_BYTES (16L * 1024 * 1024)
+#define SOUND_MAX_BYTES (8L * 1024 * 1024)
 #define IMPORT_MAX_FILES 64
 #define IMPORT_MAX_BYTES (128L * 1024 * 1024)
 
@@ -80,6 +92,7 @@ struct field {
 static const struct field int_fields[] = {
     { "scratch.width", offsetof(struct el_game_skin, scratch_width), 20, 200 },
     { "key.width", offsetof(struct el_game_skin, key_width), 20, 150 },
+    { "key.blue_width", offsetof(struct el_game_skin, blue_width), 0, 150 },
     { "lanes.gap", offsetof(struct el_game_skin, lane_gap), 0, 40 },
     { "judge.y", offsetof(struct el_game_skin, judge_y), 120, 680 },
     { "note.height", offsetof(struct el_game_skin, note_height), 2, 40 },
@@ -87,8 +100,19 @@ static const struct field int_fields[] = {
     { "beam.alpha", offsetof(struct el_game_skin, beam_alpha), 0, 255 },
     { "judge.text_y", offsetof(struct el_game_skin, judge_text_y), 20, 560 },
     { "judge.size", offsetof(struct el_game_skin, judge_size), 12, 96 },
-    { "gauge.y", offsetof(struct el_game_skin, gauge_y), 10, 140 },
+    { "gauge.y", offsetof(struct el_game_skin, gauge_y), 10, 260 },
     { "background.dim", offsetof(struct el_game_skin, background_dim), 0, 255 },
+    { "bomb.size", offsetof(struct el_game_skin, bomb_size), 0, 300 },
+    { "bomb.time", offsetof(struct el_game_skin, bomb_time), 80, 1000 },
+    { "deck.style", offsetof(struct el_game_skin, deck_style), 0, 1 },
+    { "deck.height", offsetof(struct el_game_skin, deck_height), 30, 220 },
+    { "lane.cover", offsetof(struct el_game_skin, lane_cover), 0, 80 },
+    { "hud.style", offsetof(struct el_game_skin, hud_style), 0, 1 },
+    { "bga.show", offsetof(struct el_game_skin, bga_show), 0, 1 },
+    { "bga.dim", offsetof(struct el_game_skin, bga_dim), 0, 255 },
+    { "select.style", offsetof(struct el_game_skin, select_style), 0, 2 },
+    { "select.bar_height", offsetof(struct el_game_skin, bar_height), 36, 90 },
+    { "sound.volume", offsetof(struct el_game_skin, sound_volume), 0, 100 },
     { "show.fast_slow", offsetof(struct el_game_skin, show_fast_slow), 0, 1 },
     { "note.tint", offsetof(struct el_game_skin, note_tint), 0, 1 },
 };
@@ -109,7 +133,12 @@ static const char *judge_keys[EL_GAME_SKIN_JUDGES] = {
 };
 
 static const char *const file_keys[EL_GAME_SKIN_FILES] = {
-    "image.background", "image.note", "image.scratch", "image.ln", "image.lane", "image.judge_line", "image.beam", "font",
+    "image.background", "image.note", "image.scratch", "image.ln", "image.lane", "image.judge_line", "image.beam", "image.bomb",
+    "image.select_background", "image.bar", "image.bar_active", "image.panel", "image.overlay",
+    "sound.move", "sound.gauge", "sound.start", "sound.settings", "font",
+    "image.deck", "image.turntable", "image.key_white", "image.key_blue", "image.key_white_down", "image.key_blue_down",
+    "image.hud", "image.gauge", "image.digits", "image.judge", "image.cover",
+    "image.note_blue", "image.ln_blue", "image.ln_scratch",
 };
 
 #define FIELD_COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
@@ -220,9 +249,20 @@ static int ext_in(const char *path, const char *const *list)
 
 static const char *const image_exts[] = { ".png", ".jpg", ".jpeg", ".bmp", ".tga", ".qoi", NULL };
 static const char *const font_exts[] = { ".ttf", ".otf", NULL };
+static const char *const sound_exts[] = { ".wav", ".ogg", ".flac", NULL };
+
+int el_game_skin_file_is_sound(int file)
+{
+    return file >= EL_GAME_SKIN_FILE_SOUND_MOVE && file <= EL_GAME_SKIN_FILE_SOUND_SETTINGS;
+}
 
 static int type_ok(int file, const char *path)
 {
+    if (el_game_skin_file_is_sound(file))
+    {
+        return ext_in(path, sound_exts);
+    }
+
     return ext_in(path, file == EL_GAME_SKIN_FILE_FONT ? font_exts : image_exts);
 }
 
@@ -235,6 +275,11 @@ static int regular_ok(const char *path, long max)
 
 static long type_max(int file)
 {
+    if (el_game_skin_file_is_sound(file))
+    {
+        return SOUND_MAX_BYTES;
+    }
+
     return file == EL_GAME_SKIN_FILE_FONT ? FONT_MAX_BYTES : IMAGE_MAX_BYTES;
 }
 
@@ -380,7 +425,7 @@ int el_game_skin_file_ok(int file, const char *path)
         return 0;
     }
 
-    if (file != EL_GAME_SKIN_FILE_FONT)
+    if (file != EL_GAME_SKIN_FILE_FONT && !el_game_skin_file_is_sound(file))
     {
         unsigned w = 0;
         unsigned h = 0;
@@ -429,9 +474,15 @@ static void skin_clamp(struct el_game_skin *s)
         s->lane_gap--;
     }
 
+    if (s->blue_width > 0 && s->blue_width < 20)
+    {
+        s->blue_width = 20;
+    }
+
     while (el_game_skin_lanes_width(s) > EL_GAME_SKIN_WIDTH && s->key_width > 20)
     {
         s->key_width--;
+        s->blue_width = s->blue_width > 20 ? s->blue_width - 1 : s->blue_width;
     }
 
     s->lanes_x = s->lanes_x < 0 ? 0 : s->lanes_x;
@@ -517,9 +568,43 @@ static void skin_set(const char *key, const char *value)
     }
 }
 
+int el_game_skin_lane_width(const struct el_game_skin *s, int lane)
+{
+    if (!lane)
+    {
+        return s->scratch_width;
+    }
+
+    return lane % 2 || !s->blue_width ? s->key_width : s->blue_width;
+}
+
 int el_game_skin_lanes_width(const struct el_game_skin *s)
 {
-    return s->scratch_width + (EL_GAME_SKIN_LANES - 1) * (s->key_width + s->lane_gap);
+    int total = 0;
+
+    for (int i = 0; i < EL_GAME_SKIN_LANES; i++)
+    {
+        total += el_game_skin_lane_width(s, i);
+    }
+
+    return total + (EL_GAME_SKIN_LANES - 1) * s->lane_gap;
+}
+
+int el_game_skin_lane_offset(const struct el_game_skin *s, int lane)
+{
+    int x = s->scratch_right ? 0 : s->scratch_width + s->lane_gap;
+
+    if (!lane)
+    {
+        return s->scratch_right ? el_game_skin_lanes_width(s) - s->scratch_width : 0;
+    }
+
+    for (int i = 1; i < lane; i++)
+    {
+        x += el_game_skin_lane_width(s, i) + s->lane_gap;
+    }
+
+    return x;
 }
 
 const char *el_game_skin_align_name(int align)
@@ -890,7 +975,7 @@ static void file_take(char *path, size_t size, const char *dir)
 
     snprintf(dst, sizeof(dst), "%s%s", dir, base);
 
-    if (!regular_ok(path, IMAGE_MAX_BYTES) || !(ext_in(path, image_exts) || ext_in(path, font_exts)))
+    if (!regular_ok(path, IMAGE_MAX_BYTES) || !(ext_in(path, image_exts) || ext_in(path, font_exts) || ext_in(path, sound_exts)))
     {
         path[0] = '\0';
         return;
@@ -1011,6 +1096,7 @@ int el_game_skin_import(const char *src, char *name_out, size_t size)
 
         if (!strcmp(entry->d_name, "skin.ini") ? st.st_size > INI_MAX_BYTES
             : ext_in(entry->d_name, font_exts) ? st.st_size > FONT_MAX_BYTES
+            : ext_in(entry->d_name, sound_exts) ? st.st_size > SOUND_MAX_BYTES
             : !ext_in(entry->d_name, image_exts) || st.st_size > IMAGE_MAX_BYTES)
         {
             debug_warn("skin: import skipped %s", from);
@@ -1140,7 +1226,7 @@ int el_game_skin_take_file(int file, const char *src)
     unsigned w = 1;
     unsigned h = 1;
 
-    if (file != EL_GAME_SKIN_FILE_FONT && (el_game_skin_image_size(src, &w, &h) || !w || !h ||
+    if (file != EL_GAME_SKIN_FILE_FONT && !el_game_skin_file_is_sound(file) && (el_game_skin_image_size(src, &w, &h) || !w || !h ||
                                            w > EL_GAME_SKIN_IMAGE_MAX_SIDE || h > EL_GAME_SKIN_IMAGE_MAX_SIDE))
     {
         debug_warn("skin: %s is not a readable image or is larger than %d px", src, EL_GAME_SKIN_IMAGE_MAX_SIDE);

@@ -45,6 +45,8 @@ static const struct gauge_rule rules[EL_GAME_GAUGE_COUNT] = {
 };
 
 static int gauge_type = EL_GAME_GAUGE_NORMAL;
+static int hit_judge[LANES];
+static int64_t hit_frame[LANES];
 static int gauge_failed;
 
 static const struct el_bms *chart;
@@ -114,6 +116,12 @@ static void judge_set(size_t i, int judge, int64_t diff, int64_t frame)
     score.last_diff = diff;
     score.last_frame = frame;
     gauge_judge(judge);
+
+    if (judge <= EL_JUDGE_GOOD && chart->notes.ptr[i].lane >= 0 && chart->notes.ptr[i].lane < LANES)
+    {
+        hit_judge[chart->notes.ptr[i].lane] = judge;
+        hit_frame[chart->notes.ptr[i].lane] = frame;
+    }
 
     if (judge > EL_JUDGE_PGREAT && judge < EL_JUDGE_POOR)
     {
@@ -236,6 +244,7 @@ int el_game_judge_init(const struct el_bms *bms, int rate)
     score.last_frame = INT64_MIN / 2;
     score.gauge = rules[gauge_type].start;
     gauge_failed = 0;
+    memset(hit_judge, 0, sizeof(hit_judge));
 
     double notes = (double)bms->notes.len;
     gauge_gain = notes > 0 ? 7.605 * notes / (0.01 * notes + 6.5) / notes : 0;
@@ -323,6 +332,18 @@ int el_game_judge_clear(void)
     }
 
     return score.gauge >= rules[gauge_type].border;
+}
+
+int el_game_judge_lane_hit(int lane, int64_t *frame)
+{
+    if (lane < 0 || lane >= LANES || !hit_judge[lane])
+    {
+        return EL_JUDGE_NONE;
+    }
+
+    *frame = hit_frame[lane];
+
+    return hit_judge[lane];
 }
 
 int el_game_judge_failed(void)

@@ -13,6 +13,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #define LIST_X 160
 #define VALUE_X 560
@@ -45,7 +48,7 @@
 #define SLIDER_W 220
 #define CHOICE_W 240
 #define FOLDER_TEXT_W 440
-#define BROWSE_MAX 512
+#define BROWSE_MAX 4096
 
 enum {
     TAB_GAMEPLAY,
@@ -82,6 +85,7 @@ enum {
     SKIN_SCRATCH_SIDE,
     SKIN_SCRATCH_WIDTH,
     SKIN_KEY_WIDTH,
+    SKIN_BLUE_WIDTH,
     SKIN_LANE_GAP,
     SKIN_JUDGE_Y,
     SKIN_NOTE_HEIGHT,
@@ -93,6 +97,18 @@ enum {
     SKIN_FAST_SLOW,
     SKIN_GAUGE_Y,
     SKIN_BG_DIM,
+    SKIN_BOMB_SIZE,
+    SKIN_BOMB_TIME,
+    SKIN_DECK,
+    SKIN_DECK_HEIGHT,
+    SKIN_LANE_COVER,
+    SKIN_HUD,
+    SKIN_BGA,
+    SKIN_BGA_DIM,
+    SKIN_H_SELECT,
+    SKIN_SELECT_STYLE,
+    SKIN_BAR_HEIGHT,
+    SKIN_SOUND_VOLUME,
     SKIN_H_COLORS,
     SKIN_COLOR,
     SKIN_H_FILES = SKIN_COLOR + SKIN_COLORS,
@@ -158,7 +174,12 @@ static const char *color_labels[SKIN_COLORS] = {
 
 static const char *file_labels[EL_GAME_SKIN_FILES] = {
     "Background image", "Note image", "Scratch note image", "Long note image",
-    "Lane image", "Judge line image", "Key beam image", "Font",
+    "Lane image", "Judge line image", "Key beam image", "Hit effect image",
+    "Select background", "Song bar image", "Selected bar image", "Info panel image", "Overlay image",
+    "Move sound", "Gauge sound", "Start sound", "Settings sound", "Font",
+    "Deck image", "Turntable image", "White key image", "Blue key image", "White key pressed", "Blue key pressed",
+    "HUD panel image", "Gauge segment image", "Digits image (0-9)", "Judge image (5 rows)", "Lane cover image",
+    "Blue note image", "Blue long note image", "Scratch long note image",
 };
 
 static const char *channel_names[4] = { "R", "G", "B", "A" };
@@ -637,7 +658,7 @@ static int row_kind(int item)
     case TAB_MUSIC: return item < config->folder_count ? KIND_FOLDER : KIND_ADD;
     }
 
-    if (item == SKIN_H_SKIN || item == SKIN_H_LAYOUT || item == SKIN_H_PLAY || item == SKIN_H_COLORS || item == SKIN_H_FILES || item == SKIN_H_SAVE)
+    if (item == SKIN_H_SKIN || item == SKIN_H_LAYOUT || item == SKIN_H_PLAY || item == SKIN_H_SELECT || item == SKIN_H_COLORS || item == SKIN_H_FILES || item == SKIN_H_SAVE)
     {
         return KIND_HEADER;
     }
@@ -647,7 +668,7 @@ static int row_kind(int item)
         return KIND_FILE;
     }
 
-    if (item == SKIN_CURRENT || item == SKIN_ALIGN || item == SKIN_SCRATCH_SIDE || item == SKIN_FAST_SLOW || item == SKIN_NOTE_TINT)
+    if (item == SKIN_CURRENT || item == SKIN_ALIGN || item == SKIN_SCRATCH_SIDE || item == SKIN_FAST_SLOW || item == SKIN_NOTE_TINT || item == SKIN_DECK || item == SKIN_SELECT_STYLE || item == SKIN_HUD || item == SKIN_BGA)
     {
         return KIND_CHOICE;
     }
@@ -719,10 +740,34 @@ static int row_range(int item, struct range *r)
         *r = (struct range){ &skin->judge_size, 12, 96, 2, 8, "%d px" };
         return 1;
     case SKIN_GAUGE_Y:
-        *r = (struct range){ &skin->gauge_y, 10, 140, 2, 10, "%d px" };
+        *r = (struct range){ &skin->gauge_y, 10, 260, 2, 10, "%d px" };
         return 1;
     case SKIN_BG_DIM:
         *r = (struct range){ &skin->background_dim, 0, 255, 5, 25, "%d" };
+        return 1;
+    case SKIN_BOMB_SIZE:
+        *r = (struct range){ &skin->bomb_size, 0, 300, 10, 50, "%d %%" };
+        return 1;
+    case SKIN_BOMB_TIME:
+        *r = (struct range){ &skin->bomb_time, 80, 1000, 20, 100, "%d ms" };
+        return 1;
+    case SKIN_BLUE_WIDTH:
+        *r = (struct range){ &skin->blue_width, 0, 150, 2, 10, skin->blue_width ? "%d px" : "same" };
+        return 1;
+    case SKIN_DECK_HEIGHT:
+        *r = (struct range){ &skin->deck_height, 30, 220, 5, 25, "%d px" };
+        return 1;
+    case SKIN_LANE_COVER:
+        *r = (struct range){ &skin->lane_cover, 0, 80, 1, 10, "%d %%" };
+        return 1;
+    case SKIN_BAR_HEIGHT:
+        *r = (struct range){ &skin->bar_height, 36, 90, 2, 10, "%d px" };
+        return 1;
+    case SKIN_BGA_DIM:
+        *r = (struct range){ &skin->bga_dim, 0, 255, 5, 25, "%d" };
+        return 1;
+    case SKIN_SOUND_VOLUME:
+        *r = (struct range){ &skin->sound_volume, 0, 100, 5, 20, "%d %%" };
         return 1;
     }
 
@@ -868,6 +913,26 @@ static void choice_change(int item, int dir)
         el_game_skin_edit()->show_fast_slow = !el_game_skin_get()->show_fast_slow;
         skin_dirty = 1;
     }
+    else if (tab == TAB_SKIN && item == SKIN_BGA)
+    {
+        el_game_skin_edit()->bga_show = !el_game_skin_get()->bga_show;
+        skin_dirty = 1;
+    }
+    else if (tab == TAB_SKIN && item == SKIN_HUD)
+    {
+        el_game_skin_edit()->hud_style = !el_game_skin_get()->hud_style;
+        skin_dirty = 1;
+    }
+    else if (tab == TAB_SKIN && item == SKIN_SELECT_STYLE)
+    {
+        el_game_skin_edit()->select_style = (el_game_skin_get()->select_style + 1) % 3;
+        skin_dirty = 1;
+    }
+    else if (tab == TAB_SKIN && item == SKIN_DECK)
+    {
+        el_game_skin_edit()->deck_style = !el_game_skin_get()->deck_style;
+        skin_dirty = 1;
+    }
     else if (tab == TAB_SKIN && item == SKIN_NOTE_TINT)
     {
         el_game_skin_edit()->note_tint = !el_game_skin_get()->note_tint;
@@ -963,20 +1028,33 @@ static void capture_finish(void)
     }
 }
 
-static int name_compare(const void *a, const void *b)
-{
-    return strcasecmp(a, b);
-}
+struct browse_job {
+    char                path[1024];
+    char                pick[256];
+    int                 mode;
+    int                 target;
+    unsigned            generation;
+    int                 count;
+    char                names[BROWSE_MAX][256];
+    char                is_file[BROWSE_MAX];
+    char                is_skin[BROWSE_MAX];
+};
 
-static int file_wanted(const char *name)
-{
-    static const char *images[] = { ".png", ".jpg", ".jpeg", ".bmp", ".tga", ".qoi", NULL };
-    static const char *fonts[] = { ".ttf", ".otf", NULL };
-    const char **list = browse_target == EL_GAME_SKIN_FILE_FONT ? fonts : images;
+static struct browse_job job;
+static struct el_lib_async browse_task;
+static int browse_running;
+static int browse_queued;
+static char queued_path[1024];
+static char queued_pick[256];
+static unsigned browse_generation;
 
-    for (int i = 0; list[i]; i++)
+static int ext_is(const char *name, const char *const *list)
+{
+    const char *dot = strrchr(name, '.');
+
+    for (int i = 0; dot && list[i]; i++)
     {
-        if (IsFileExtension(name, list[i]))
+        if (!strcasecmp(dot, list[i]))
         {
             return 1;
         }
@@ -985,66 +1063,192 @@ static int file_wanted(const char *name)
     return 0;
 }
 
-static void browse_collect(FilePathList list, int files)
+static int file_wanted(const struct browse_job *j, const char *name)
 {
-    int start = browse_count;
+    static const char *const images[] = { ".png", ".jpg", ".jpeg", ".bmp", ".tga", ".qoi", NULL };
+    static const char *const fonts[] = { ".ttf", ".otf", NULL };
+    static const char *const sounds[] = { ".wav", ".ogg", ".flac", NULL };
 
-    for (unsigned int i = 0; i < list.count && browse_count < BROWSE_MAX; i++)
+    if (el_game_skin_file_is_sound(j->target))
     {
-        const char *name = GetFileName(list.paths[i]);
-        int dir = DirectoryExists(list.paths[i]);
-
-        if (name[0] == '.' || (files ? dir || !file_wanted(name) : !dir))
-        {
-            continue;
-        }
-
-        browse_is_file[browse_count] = (char)files;
-        snprintf(browse_names[browse_count++], sizeof(browse_names[0]), "%s", name);
+        return ext_is(name, sounds);
     }
 
-    qsort(browse_names[start], (size_t)(browse_count - start), sizeof(browse_names[0]), name_compare);
+    return ext_is(name, j->target == EL_GAME_SKIN_FILE_FONT ? fonts : images);
+}
+
+static int entry_compare(const void *a, const void *b)
+{
+    return strcasecmp(a, b);
+}
+
+static int browse_run(void *arg)
+{
+    struct browse_job *j = arg;
+    struct dirent *entry;
+    DIR *d = opendir(j->path);
+    int dirs;
+
+    j->count = 0;
+
+    if (!d)
+    {
+        return 0;
+    }
+
+    for (int files = 0; files < 2; files++)
+    {
+        int start = j->count;
+
+        if (files && j->mode != BROWSE_FILE)
+        {
+            break;
+        }
+
+        rewinddir(d);
+
+        while (j->count < BROWSE_MAX && (entry = readdir(d)))
+        {
+            char full[1400];
+            struct stat st;
+            int dir;
+
+            if (entry->d_name[0] == '.' || strlen(entry->d_name) >= sizeof(j->names[0]))
+            {
+                continue;
+            }
+
+            snprintf(full, sizeof(full), "%s/%s", strcmp(j->path, "/") ? j->path : "", entry->d_name);
+            dir = !stat(full, &st) && S_ISDIR(st.st_mode);
+
+            if (files ? dir || !file_wanted(j, entry->d_name) : !dir)
+            {
+                continue;
+            }
+
+            j->is_file[j->count] = (char)files;
+            snprintf(j->names[j->count++], sizeof(j->names[0]), "%s", entry->d_name);
+        }
+
+        qsort(j->names[start], (size_t)(j->count - start), sizeof(j->names[0]), entry_compare);
+
+        for (int k = start; k < j->count; k++)
+        {
+            j->is_file[k] = (char)files;
+        }
+    }
+
+    closedir(d);
+    dirs = j->mode == BROWSE_SKIN ? j->count : 0;
+
+    for (int k = 0; k < j->count; k++)
+    {
+        char ini[1400];
+
+        snprintf(ini, sizeof(ini), "%s/%s/skin.ini", strcmp(j->path, "/") ? j->path : "", j->names[k]);
+        j->is_skin[k] = (char)(k < dirs && !j->is_file[k] && !access(ini, R_OK));
+    }
+
+    return 0;
+}
+
+static void browse_start(const char *path, const char *pick)
+{
+    snprintf(job.path, sizeof(job.path), "%.1000s", path);
+    snprintf(job.pick, sizeof(job.pick), "%s", pick ? pick : "");
+    job.mode = browse_mode;
+    job.target = browse_target;
+    job.generation = browse_generation;
+    browse_running = !el_lib_async_start(&browse_task, browse_run, &job);
+
+    if (!browse_running)
+    {
+        browse_run(&job);
+        browse_running = 1;
+        browse_task.started = 0;
+    }
 }
 
 static void browse_load(const char *path, const char *pick)
 {
-    FilePathList list;
+    browse_generation++;
 
-    snprintf(browse_path, sizeof(browse_path), "%.1000s", path);
-    browse_count = 0;
+    if (browse_running)
+    {
+        snprintf(queued_path, sizeof(queued_path), "%.1000s", path);
+        snprintf(queued_pick, sizeof(queued_pick), "%s", pick ? pick : "");
+        browse_queued = 1;
+        return;
+    }
+
+    browse_start(path, pick);
+}
+
+static void browse_install(void)
+{
+    snprintf(browse_path, sizeof(browse_path), "%s", job.path);
+    browse_count = job.count;
+    memcpy(browse_names, job.names, sizeof(job.names[0]) * (size_t)job.count);
+    memcpy(browse_is_file, job.is_file, (size_t)job.count);
+    memcpy(browse_is_skin, job.is_skin, (size_t)job.count);
     selected = 0;
     scroll = 0;
     anim_snap = 1;
 
-    if (!DirectoryExists(browse_path))
+    for (int i = 0; job.pick[0] && i < browse_count; i++)
     {
-        return;
-    }
-
-    list = LoadDirectoryFiles(browse_path);
-    browse_collect(list, 0);
-
-    if (browse_mode == BROWSE_FILE)
-    {
-        browse_collect(list, 1);
-    }
-
-    UnloadDirectoryFiles(list);
-
-    for (int i = 0; i < browse_count; i++)
-    {
-        browse_is_skin[i] = (char)(!browse_is_file[i] &&
-            FileExists(TextFormat("%s/%s/skin.ini", strcmp(browse_path, "/") ? browse_path : "", browse_names[i])));
-    }
-
-    for (int i = 0; pick && i < browse_count; i++)
-    {
-        if (!strcmp(browse_names[i], pick))
+        if (!strcmp(browse_names[i], job.pick))
         {
             selected = i + 2;
             follow = 1;
         }
     }
+}
+
+static void browse_poll(void)
+{
+    if (!browse_running || (browse_task.started && !el_lib_async_done(&browse_task)))
+    {
+        return;
+    }
+
+    if (browse_task.started)
+    {
+        el_lib_async_wait(&browse_task);
+    }
+
+    browse_running = 0;
+
+    if (browsing && job.generation == browse_generation)
+    {
+        browse_install();
+    }
+
+    if (browse_queued)
+    {
+        browse_queued = 0;
+        browse_start(queued_path, queued_pick);
+    }
+}
+
+static void browse_wait(void)
+{
+    browse_queued = 0;
+
+    while (browse_running)
+    {
+        if (browse_task.started)
+        {
+            el_lib_async_wait(&browse_task);
+        }
+
+        browse_running = 0;
+    }
+}
+
+static int browse_loading(void)
+{
+    return browse_running || browse_queued;
 }
 
 static void browse_open(int mode)
@@ -1072,11 +1276,14 @@ static void browse_open(int mode)
     }
 
     browsing = 1;
+    browse_count = 0;
+    snprintf(browse_path, sizeof(browse_path), "%.1000s", start);
     browse_load(start, NULL);
 }
 
 static void browse_close(void)
 {
+    browse_generation++;
     browsing = 0;
     selected = browse_mode == BROWSE_FILE ? SKIN_FILE + browse_target : browse_mode == BROWSE_SKIN ? SKIN_IMPORT : config->folder_count;
     scroll = 0;
@@ -1347,6 +1554,11 @@ static void list_keys(int count)
 
 static void browse_update(void)
 {
+    if (browse_loading())
+    {
+        return;
+    }
+
     list_keys(rows_count());
 
     if (IsKeyPressed(KEY_ENTER))
@@ -1426,7 +1638,19 @@ static const char *item_label(int item)
     case SKIN_LANES_X: return "Lanes X";
     case SKIN_SCRATCH_SIDE: return "Scratch side";
     case SKIN_SCRATCH_WIDTH: return "Scratch width";
-    case SKIN_KEY_WIDTH: return "Key width";
+    case SKIN_KEY_WIDTH: return "White key width";
+    case SKIN_BLUE_WIDTH: return "Blue key width";
+    case SKIN_DECK: return "Key area";
+    case SKIN_DECK_HEIGHT: return "Key area height";
+    case SKIN_LANE_COVER: return "Lane cover";
+    case SKIN_HUD: return "Play HUD";
+    case SKIN_BGA: return "BGA";
+    case SKIN_BGA_DIM: return "BGA dim";
+    case SKIN_H_SELECT: return "Song select";
+    case SKIN_SELECT_STYLE: return "Song list style";
+    case SKIN_BAR_HEIGHT: return "Wheel bar height";
+    case SKIN_SOUND_VOLUME: return "Sound effect volume";
+    case SKIN_H_FILES: return "Images, sounds and font";
     case SKIN_LANE_GAP: return "Lane gap";
     case SKIN_JUDGE_Y: return "Judge line Y";
     case SKIN_NOTE_HEIGHT: return "Note height";
@@ -1438,8 +1662,9 @@ static const char *item_label(int item)
     case SKIN_FAST_SLOW: return "FAST / SLOW";
     case SKIN_GAUGE_Y: return "Gauge distance";
     case SKIN_BG_DIM: return "Background dim";
+    case SKIN_BOMB_SIZE: return "Hit effect size";
+    case SKIN_BOMB_TIME: return "Hit effect length";
     case SKIN_H_COLORS: return "Colors";
-    case SKIN_H_FILES: return "Images and font";
     case SKIN_NOTE_TINT: return "Image coloring";
     case SKIN_H_SAVE: return "Save";
     }
@@ -1467,6 +1692,26 @@ static const char *choice_value(int item)
         if (item == SKIN_FAST_SLOW)
         {
             return el_game_skin_get()->show_fast_slow ? "Shown" : "Hidden";
+        }
+
+        if (item == SKIN_BGA)
+        {
+            return el_game_skin_get()->bga_show ? "Shown" : "Hidden";
+        }
+
+        if (item == SKIN_HUD)
+        {
+            return el_game_skin_get()->hud_style ? "Cabinet" : "Simple";
+        }
+
+        if (item == SKIN_SELECT_STYLE)
+        {
+            return el_game_skin_get()->select_style == EL_GAME_SKIN_SELECT_CABINET ? "Cabinet" : el_game_skin_get()->select_style ? "Wheel" : "Panels";
+        }
+
+        if (item == SKIN_DECK)
+        {
+            return el_game_skin_get()->deck_style ? "Turntable and keys" : "Light bars";
         }
 
         if (item == SKIN_NOTE_TINT)
@@ -1548,7 +1793,17 @@ static const char *row_desc(void)
     case SKIN_LANES_X: return "Distance of the lanes from the left edge of the screen.";
     case SKIN_SCRATCH_SIDE: return "Which side the scratch lane is on.";
     case SKIN_SCRATCH_WIDTH: return "Width of the scratch lane.";
-    case SKIN_KEY_WIDTH: return "Width of each key lane.";
+    case SKIN_KEY_WIDTH: return "Width of the white key lanes (keys 1, 3, 5, 7).";
+    case SKIN_BLUE_WIDTH: return "Width of the blue key lanes (keys 2, 4, 6). At 0 they match the white keys.";
+    case SKIN_DECK: return "Under the judge line: simple light bars, or a turntable and key caps that light up.";
+    case SKIN_DECK_HEIGHT: return "Height of the area under the judge line.";
+    case SKIN_LANE_COVER: return "Hides the top part of the lanes, so notes appear later (like SUDDEN+).";
+    case SKIN_BGA: return "Show the chart's background images (BGA) next to the lanes.";
+    case SKIN_BGA_DIM: return "Darkens the BGA so it is less distracting.";
+    case SKIN_HUD: return "Simple: text panel. Cabinet: metal lane frame, LED score bar with the gauge, outlined judge text.";
+    case SKIN_SELECT_STYLE: return "Panels: a plain list. Wheel: the selected song stays in the middle and the list rolls past. Cabinet: arcade style song info and a straight song wheel.";
+    case SKIN_BAR_HEIGHT: return "Height of each song bar in the wheel.";
+    case SKIN_SOUND_VOLUME: return "Volume of the song select sounds (move, gauge, start, settings). 0 turns them off.";
     case SKIN_LANE_GAP: return "Space between the lanes.";
     case SKIN_JUDGE_Y: return "Height of the judge line. Higher numbers put it lower.";
     case SKIN_NOTE_HEIGHT: return "Thickness of the notes.";
@@ -1559,11 +1814,18 @@ static const char *row_desc(void)
     case SKIN_FAST_SLOW: return "Show FAST / SLOW and the timing in ms under the judge text.";
     case SKIN_GAUGE_Y: return "How far below the judge line the gauge sits.";
     case SKIN_BG_DIM: return "Darkens the background image so notes are easier to see.";
+    case SKIN_BOMB_SIZE: return "Size of the flash when you hit a note. 0 turns it off.";
+    case SKIN_BOMB_TIME: return "How long the hit flash lasts.";
     case SKIN_NOTE_TINT: return "Note colors: images are tinted with the note colors. Image colors: drawn as they are.";
     }
 
     if (selected >= SKIN_FILE && selected < SKIN_FILE + EL_GAME_SKIN_FILES)
     {
+        if (el_game_skin_file_is_sound(selected - SKIN_FILE))
+        {
+            return "A .wav, .ogg or .flac sound for song select. Without one, a built-in sound plays.";
+        }
+
         return selected == SKIN_FILE + EL_GAME_SKIN_FILE_FONT
             ? "A .ttf or .otf font for all text. It is copied into the skin folder."
             : "An image file. It is copied into the skin folder, so the skin keeps working anywhere.";
@@ -1989,6 +2251,14 @@ static void browse_row_pass(int row, int y)
             return;
         }
 
+        if (browse_loading())
+        {
+            const char *dots[] = { "", ".", "..", "..." };
+
+            d_text(TextFormat("Loading%s", dots[(int)(GetTime() * 4) % 4]), LIST_X + 270, y, FONT, accent());
+            return;
+        }
+
         d_text(path_fit(browse_path, 680), LIST_X + 270, y, FONT, accent());
         return;
     }
@@ -2163,10 +2433,10 @@ static int preview_lane_x(const struct el_game_skin *skin, int lane)
 {
     if (skin->scratch_right)
     {
-        return lane ? (lane - 1) * (skin->key_width + skin->lane_gap) : skin_lanes_width(skin) - skin->scratch_width;
+        return el_game_skin_lane_offset(skin, lane);
     }
 
-    return lane ? skin->scratch_width + skin->lane_gap + (lane - 1) * (skin->key_width + skin->lane_gap) : 0;
+    return el_game_skin_lane_offset(skin, lane);
 }
 
 static void preview_draw(void)
@@ -2191,7 +2461,7 @@ static void preview_draw(void)
     for (int i = 0; i < EL_GAME_SKIN_LANES; i++)
     {
         int x = ox + (int)(preview_lane_x(skin, i) * z);
-        int w = (int)((i ? skin->key_width : skin->scratch_width) * z);
+        int w = (int)(el_game_skin_lane_width(skin, i) * z);
         int h = skin->note_height * z < 2 ? 2 : (int)(skin->note_height * z);
         int y = ZOOM_Y + (int)(skin->judge_y * z) - h - 18 - ((i * 37) % 5) * 24;
 
@@ -2216,12 +2486,12 @@ static void screen_pass(void)
     }
 
     d_round((Rectangle){ LIST_X - 64, 20, SCREEN_W - LIST_X + 44, SCREEN_H - 32 }, 0.04f, color_of(el_game_skin_get()->panel));
-    d_text(!browsing ? "Settings" : browse_mode == BROWSE_FILE ? (browse_target == EL_GAME_SKIN_FILE_FONT ? "Choose a font" : "Choose an image") : browse_mode == BROWSE_SKIN ? "Choose a skin folder" : "Choose a music folder", LIST_X, 40, 40, RAYWHITE);
+    d_text(!browsing ? "Settings" : browse_mode == BROWSE_FILE ? (el_game_skin_file_is_sound(browse_target) ? "Choose a sound" : browse_target == EL_GAME_SKIN_FILE_FONT ? "Choose a font" : "Choose an image") : browse_mode == BROWSE_SKIN ? "Choose a skin folder" : "Choose a music folder", LIST_X, 40, 40, RAYWHITE);
 
     locked = capture || typing || browsing;
     tabs_pass();
 
-    locked = capture || typing;
+    locked = capture || typing || (browsing && browse_loading());
     list_pass();
 
     locked = 0;
@@ -2301,6 +2571,8 @@ int el_game_settings_capture(int code, int pressed)
 
 int el_game_settings_frame(void)
 {
+    browse_poll();
+
     int busy = el_lib_async_atomic_get(&capturing) || typing || browsing;
     int state;
 
@@ -2381,6 +2653,7 @@ int el_game_settings_frame(void)
         return EL_GAME_GUI_CONTINUE;
     }
 
+    browse_wait();
     skin_save();
     el_game_config_save(config);
     el_game_config_apply(config);

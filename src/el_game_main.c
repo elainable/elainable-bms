@@ -12,8 +12,11 @@
 #include "el_game_keymap.h"
 #include "el_game_play.h"
 #include "el_game_result.h"
+#include "el_game_record.h"
 #include "el_game_select.h"
 #include "el_game_settings.h"
+#include "el_game_sfx.h"
+#include "el_game_bga.h"
 #include "el_game_sound.h"
 #include "el_sound.h"
 #include <signal.h>
@@ -93,8 +96,14 @@ static int play_song(const char *file, int offset_ms, int64_t delay)
 
     int failed = el_game_play_load_start(file, RATE);
 
+    if (!failed)
+    {
+        el_game_bga_start(file, RATE);
+    }
+
     while (!failed && !stop && state == EL_GAME_GUI_CONTINUE && !el_game_play_load_done())
     {
+        el_game_bga_step();
         state = el_game_gui_loading(el_game_sound_progress(), header.title);
     }
 
@@ -102,6 +111,7 @@ static int play_song(const char *file, int offset_ms, int64_t delay)
 
     if (failed)
     {
+        el_game_bga_free();
         debug_error("failed load %s", file);
         return state == EL_GAME_GUI_QUIT ? EL_GAME_GUI_QUIT : EL_GAME_GUI_BACK;
     }
@@ -116,6 +126,7 @@ static int play_song(const char *file, int offset_ms, int64_t delay)
         {
             int64_t now = el_game_play_update();
 
+            el_game_bga_step();
             state = el_game_gui_frame(now);
 
             if (el_game_play_finished(now) || el_game_judge_failed())
@@ -131,9 +142,11 @@ static int play_song(const char *file, int offset_ms, int64_t delay)
     if (finished)
     {
         el_game_result_make(&result, header.title, header.artist, (int)el_game_play_chart()->notes.len);
+        el_game_result_record(&result, file);
     }
 
     el_game_play_free();
+    el_game_bga_free();
 
     if (finished && !stop && state == EL_GAME_GUI_CONTINUE)
     {
@@ -162,14 +175,22 @@ static void select_loop(int64_t delay)
     char path[512];
 
     el_game_select_init((const char (*)[512])config.folders, config.folder_count);
+    el_game_select_sort_set(config.sort, config.sort_reverse);
 
     while (!stop)
     {
         int state = el_game_select_frame(path, sizeof(path));
 
-        if (config.gauge != el_game_judge_gauge())
+        int sort_mode;
+        int sort_reverse;
+
+        el_game_select_sort_get(&sort_mode, &sort_reverse);
+
+        if (config.gauge != el_game_judge_gauge() || config.sort != sort_mode || config.sort_reverse != sort_reverse)
         {
             config.gauge = el_game_judge_gauge();
+            config.sort = sort_mode;
+            config.sort_reverse = sort_reverse;
             el_game_config_save(&config);
         }
 
@@ -194,6 +215,7 @@ static void select_loop(int64_t delay)
             {
                 el_game_select_free();
                 el_game_select_init((const char (*)[512])config.folders, config.folder_count);
+    el_game_select_sort_set(config.sort, config.sort_reverse);
             }
         }
 
@@ -211,6 +233,7 @@ int main(int argc, char **argv)
     printf("ELAINABLE BMS\n");
 
     el_game_config_load(&config);
+    el_game_record_load();
 
     const char *file = NULL;
 
@@ -294,6 +317,8 @@ int main(int argc, char **argv)
 
         int64_t delay = (int64_t)chunk.period * chunk.periods;
 
+        el_game_sfx_init((int)chunk.rate);
+
         if (file)
         {
             play_song(file, config.offset_ms, delay);
@@ -306,7 +331,9 @@ int main(int argc, char **argv)
 
     el_game_gui_free();
     el_audio_scheduler_free();
+    el_game_sfx_free();
     el_game_sound_cache_free();
+    el_game_record_free();
     el_linux_sound_alsa_release();
     el_input_worker_free();
     el_linux_input_fds_free(&fds);

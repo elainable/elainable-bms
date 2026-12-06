@@ -9,6 +9,8 @@
 #include "el_game_config.h"
 #include "el_game_judge.h"
 #include "el_game_skin.h"
+#include "el_game_sfx.h"
+#include "el_game_bga.h"
 #include <raylib.h>
 #include <stdio.h>
 
@@ -35,9 +37,72 @@ static Font font;
 static int font_loaded;
 static Texture2D textures[EL_GAME_SKIN_FILES];
 
+static int texture_ready(int file);
+static void texture_draw(int file, Rectangle dst, Color tint);
+static Color image_tint(Color c);
+
 static Color color_of(struct el_game_skin_color c)
 {
     return (Color){ c.r, c.g, c.b, c.a };
+}
+
+static void texture_part(int file, Rectangle src, Rectangle dst, Color tint)
+{
+    DrawTexturePro(textures[file], src, dst, (Vector2){ 0, 0 }, 0, tint);
+}
+
+static void texture_glow(int file, Rectangle dst, Color tint)
+{
+    BeginBlendMode(BLEND_ADDITIVE);
+    texture_draw(file, dst, tint);
+    EndBlendMode();
+}
+
+static void digit_image(int digit, Rectangle dst, Color tint)
+{
+    Texture2D t = textures[EL_GAME_SKIN_FILE_DIGITS];
+    float gw = t.width / 10.0f;
+
+    if (digit < 0 || digit > 9)
+    {
+        return;
+    }
+
+    texture_part(EL_GAME_SKIN_FILE_DIGITS, (Rectangle){ digit * gw, 0, gw, (float)t.height }, dst, tint);
+}
+
+static float digits_width(int value, float h)
+{
+    Texture2D t = textures[EL_GAME_SKIN_FILE_DIGITS];
+    float gw = h * (t.width / 10.0f) / t.height;
+    int n = 1;
+
+    for (value = value < 0 ? 0 : value; value >= 10; value /= 10)
+    {
+        n++;
+    }
+
+    return n * gw;
+}
+
+static void digits_draw(int value, float x, float y, float h, Color tint)
+{
+    Texture2D t = textures[EL_GAME_SKIN_FILE_DIGITS];
+    float gw = h * (t.width / 10.0f) / t.height;
+    float w = digits_width(value, h);
+
+    value = value < 0 ? 0 : value;
+
+    for (float px = x + w - gw; px >= x - 0.5f; px -= gw)
+    {
+        digit_image(value % 10, (Rectangle){ px, y, gw, h }, tint);
+        value /= 10;
+
+        if (!value)
+        {
+            break;
+        }
+    }
 }
 
 void el_game_gui_text(const char *text, int x, int y, int size, Color color)
@@ -63,9 +128,7 @@ int el_game_gui_text_width(const char *text, int size)
 
 static int lane_width(int lane)
 {
-    const struct el_game_skin *skin = el_game_skin_get();
-
-    return lane ? skin->key_width : skin->scratch_width;
+    return el_game_skin_lane_width(el_game_skin_get(), lane);
 }
 
 static Color lane_color(int lane)
@@ -88,14 +151,168 @@ static int lanes_right(void)
 static int lane_x(int lane)
 {
     const struct el_game_skin *skin = el_game_skin_get();
-    int step = skin->key_width + skin->lane_gap;
 
-    if (skin->scratch_right)
+    return skin->lanes_x + el_game_skin_lane_offset(skin, lane);
+}
+
+static float wave(float x)
+{
+    const float pi = 3.14159265f;
+    float y;
+
+    x -= (float)(int)(x / (2 * pi)) * 2 * pi;
+    x = x > pi ? x - 2 * pi : x < -pi ? x + 2 * pi : x;
+    y = 4 / pi * x - 4 / (pi * pi) * x * (x < 0 ? -x : x);
+
+    return 0.225f * (y * (y < 0 ? -y : y) - y) + y;
+}
+
+static void turntable_draw(int x, int y, int w, int h, Color c, int pressed)
+{
+    static float angle;
+    float cx = x + w / 2.0f;
+    float cy = y + h / 2.0f;
+    float r = (w < h ? w : h) / 2.0f - 3;
+
+    angle += GetFrameTime() * (pressed ? 9.0f : 1.4f);
+
+    if (texture_ready(EL_GAME_SKIN_FILE_TURNTABLE))
     {
-        return lane ? skin->lanes_x + (lane - 1) * step : lanes_right() - skin->scratch_width;
+        Texture2D t = textures[EL_GAME_SKIN_FILE_TURNTABLE];
+        float size = (float)(w < h ? w : h);
+        Rectangle src = { 0, 0, (float)t.width, (float)t.height };
+        Rectangle dst = { cx, cy, size, size };
+        Vector2 origin = { size / 2, size / 2 };
+
+        DrawTexturePro(t, src, dst, origin, angle * 57.29578f, WHITE);
+
+        if (pressed)
+        {
+            BeginBlendMode(BLEND_ADDITIVE);
+            DrawTexturePro(t, src, dst, origin, angle * 57.29578f, Fade(c, 0.55f));
+            EndBlendMode();
+        }
+
+        return;
     }
 
-    return lane ? skin->lanes_x + skin->scratch_width + skin->lane_gap + (lane - 1) * step : skin->lanes_x;
+    if (pressed)
+    {
+        DrawCircleGradient((int)cx, (int)cy, r + 10, Fade(c, 0.45f), Fade(c, 0));
+    }
+
+    DrawCircle((int)cx, (int)cy, r, (Color){ 26, 26, 32, 255 });
+    DrawRing((Vector2){ cx, cy }, r - 4, r, 0, 360, 48, pressed ? c : (Color){ 95, 95, 110, 255 });
+    DrawCircle((int)cx, (int)cy, r * 0.72f, (Color){ 14, 14, 18, 255 });
+
+    for (int i = 0; i < 4; i++)
+    {
+        float a = angle + i * 1.5708f;
+
+        DrawLineEx((Vector2){ cx + wave(a + 1.5708f) * r * 0.25f, cy + wave(a) * r * 0.25f },
+                   (Vector2){ cx + wave(a + 1.5708f) * r * 0.68f, cy + wave(a) * r * 0.68f }, 2.0f,
+                   i ? (Color){ 60, 60, 72, 255 } : c);
+    }
+
+    DrawCircle((int)cx, (int)cy, r * 0.12f, (Color){ 160, 160, 170, 255 });
+}
+
+static void keycap_draw(int lane, int x, int y, int w, int h, Color c, int pressed)
+{
+    int blue = lane % 2 == 0;
+    Rectangle cap = blue ? (Rectangle){ x + 5.0f, y + 4.0f, w - 10.0f, h * 0.52f }
+                         : (Rectangle){ x + 4.0f, y + h * 0.36f, w - 8.0f, h * 0.6f };
+    Color face = blue ? (Color){ 38, 42, 58, 255 } : (Color){ 214, 216, 224, 255 };
+    Color edge = blue ? (Color){ 90, 120, 200, 255 } : (Color){ 245, 245, 250, 255 };
+    int up = blue ? EL_GAME_SKIN_FILE_KEY_BLUE : EL_GAME_SKIN_FILE_KEY_WHITE;
+    int down = blue ? EL_GAME_SKIN_FILE_KEY_BLUE_DOWN : EL_GAME_SKIN_FILE_KEY_WHITE_DOWN;
+
+    if (texture_ready(up))
+    {
+        Rectangle cell = { (float)x, (float)y, (float)w, (float)h };
+
+        if (pressed && texture_ready(down))
+        {
+            texture_draw(down, cell, WHITE);
+            return;
+        }
+
+        texture_draw(up, cell, WHITE);
+
+        if (pressed)
+        {
+            texture_glow(up, cell, Fade(c, 0.6f));
+        }
+
+        return;
+    }
+
+    if (pressed)
+    {
+        DrawRectangleRounded((Rectangle){ cap.x - 4, cap.y - 4, cap.width + 8, cap.height + 8 }, 0.3f, 6, Fade(c, 0.4f));
+        face = c;
+        cap.y += 2;
+    }
+
+    DrawRectangleRounded((Rectangle){ cap.x, cap.y + 3, cap.width, cap.height }, 0.25f, 6, (Color){ 0, 0, 0, 140 });
+    DrawRectangleRounded(cap, 0.25f, 6, face);
+    DrawRectangleRoundedLinesEx(cap, 0.25f, 6, 1.0f, edge);
+}
+
+static void deck_draw(void)
+{
+    const struct el_game_skin *skin = el_game_skin_get();
+    int y = skin->judge_y + 8;
+    int h = skin->deck_height;
+
+    if (texture_ready(EL_GAME_SKIN_FILE_DECK))
+    {
+        texture_draw(EL_GAME_SKIN_FILE_DECK, (Rectangle){ (float)lanes_left(), (float)y, (float)(lanes_right() - lanes_left()), (float)h }, WHITE);
+    }
+    else
+    {
+        DrawRectangle(lanes_left(), y, lanes_right() - lanes_left(), h, (Color){ 10, 10, 14, 235 });
+    }
+
+    for (int i = 0; i < EL_GAME_GUI_LANES; i++)
+    {
+        int pressed = el_lib_async_atomic_get(&lane_down[i]);
+
+        if (i)
+        {
+            keycap_draw(i, lane_x(i), y, lane_width(i), h, lane_color(i), pressed);
+        }
+        else
+        {
+            turntable_draw(lane_x(i), y, lane_width(i), h, lane_color(i), pressed);
+        }
+    }
+}
+
+static void cover_draw(void)
+{
+    const struct el_game_skin *skin = el_game_skin_get();
+    struct el_game_skin_color p = skin->panel;
+    int h = skin->judge_y * skin->lane_cover / 100;
+
+    if (h <= 0)
+    {
+        return;
+    }
+
+    if (texture_ready(EL_GAME_SKIN_FILE_COVER))
+    {
+        Texture2D t = textures[EL_GAME_SKIN_FILE_COVER];
+        float sh = (float)t.height * h / (skin->judge_y > 0 ? skin->judge_y : 1);
+
+        sh = sh > t.height ? (float)t.height : sh;
+        texture_part(EL_GAME_SKIN_FILE_COVER, (Rectangle){ 0, t.height - sh, (float)t.width, sh },
+                     (Rectangle){ (float)lanes_left(), 0, (float)(lanes_right() - lanes_left()), (float)h }, WHITE);
+        return;
+    }
+
+    DrawRectangle(lanes_left(), 0, lanes_right() - lanes_left(), h, (Color){ p.r, p.g, p.b, 245 });
+    DrawRectangle(lanes_left(), h - 2, lanes_right() - lanes_left(), 2, color_of(skin->accent));
 }
 
 static int info_x(void)
@@ -113,6 +330,18 @@ static void texture_draw(int file, Rectangle dst, Color tint)
     Texture2D t = textures[file];
 
     DrawTexturePro(t, (Rectangle){ 0, 0, (float)t.width, (float)t.height }, dst, (Vector2){ 0, 0 }, 0, tint);
+}
+
+int el_game_gui_skin_image(int file, Rectangle dst, Color tint)
+{
+    if (file < 0 || file >= EL_GAME_SKIN_FILES || !texture_ready(file))
+    {
+        return 0;
+    }
+
+    texture_draw(file, dst, tint);
+
+    return 1;
 }
 
 Color el_game_gui_judge_color(int judge)
@@ -153,19 +382,27 @@ static void lanes_draw(void)
         {
             if (texture_ready(EL_GAME_SKIN_FILE_BEAM))
             {
-                texture_draw(EL_GAME_SKIN_FILE_BEAM, (Rectangle){ (float)x, (float)(judge_y - beam), (float)w, (float)beam }, Fade(c, alpha));
+                texture_draw(EL_GAME_SKIN_FILE_BEAM, (Rectangle){ (float)x, (float)(judge_y - beam), (float)w, (float)beam }, image_tint(Fade(c, alpha)));
             }
             else
             {
                 DrawRectangleGradientV(x, judge_y - beam, w, beam, Fade(c, 0.0f), Fade(c, alpha));
             }
 
-            DrawRectangle(x, judge_y + 8, w, 40, c);
+            if (skin->deck_style == EL_GAME_SKIN_DECK_BARS)
+            {
+                DrawRectangle(x, judge_y + 8, w, skin->deck_height, c);
+            }
         }
-        else
+        else if (skin->deck_style == EL_GAME_SKIN_DECK_BARS)
         {
-            DrawRectangle(x, judge_y + 8, w, 40, Fade(c, 0.25f));
+            DrawRectangle(x, judge_y + 8, w, skin->deck_height, Fade(c, 0.25f));
         }
+    }
+
+    if (skin->deck_style == EL_GAME_SKIN_DECK_TURNTABLE)
+    {
+        deck_draw();
     }
 
     if (texture_ready(EL_GAME_SKIN_FILE_JUDGE_LINE))
@@ -191,32 +428,46 @@ static int note_y(int64_t frame, int64_t now)
     return skin->judge_y - (int)(sec * scroll_speed) - skin->note_height;
 }
 
+static Color image_tint(Color c)
+{
+    return el_game_skin_get()->note_tint ? c : Fade(WHITE, c.a / 255.0f);
+}
+
+static int lane_file(int lane, int white, int blue, int scratch)
+{
+    if (!lane && texture_ready(scratch))
+    {
+        return scratch;
+    }
+
+    if (lane && lane % 2 == 0 && texture_ready(blue))
+    {
+        return blue;
+    }
+
+    return white;
+}
+
 static void note_draw(int lane, Rectangle r, Color c)
 {
-    const struct el_game_skin *skin = el_game_skin_get();
-    int file = lane ? EL_GAME_SKIN_FILE_NOTE : EL_GAME_SKIN_FILE_SCRATCH;
-
-    if (!lane && !texture_ready(file))
-    {
-        file = EL_GAME_SKIN_FILE_NOTE;
-    }
+    int file = lane_file(lane, EL_GAME_SKIN_FILE_NOTE, EL_GAME_SKIN_FILE_NOTE_BLUE, EL_GAME_SKIN_FILE_SCRATCH);
 
     if (texture_ready(file))
     {
-        texture_draw(file, r, skin->note_tint ? c : Fade(WHITE, c.a / 255.0f));
+        texture_draw(file, r, image_tint(c));
         return;
     }
 
     DrawRectangleRec(r, c);
 }
 
-static void ln_draw(Rectangle r, Color c)
+static void ln_draw(int lane, Rectangle r, Color c)
 {
-    const struct el_game_skin *skin = el_game_skin_get();
+    int file = lane_file(lane, EL_GAME_SKIN_FILE_LN, EL_GAME_SKIN_FILE_LN_BLUE, EL_GAME_SKIN_FILE_LN_SCRATCH);
 
-    if (texture_ready(EL_GAME_SKIN_FILE_LN))
+    if (texture_ready(file))
     {
-        texture_draw(EL_GAME_SKIN_FILE_LN, r, skin->note_tint ? c : Fade(WHITE, c.a / 255.0f));
+        texture_draw(file, r, image_tint(c));
         return;
     }
 
@@ -274,12 +525,238 @@ static void notes_draw(int64_t now)
 
         if (n->end > n->frame)
         {
-            ln_draw((Rectangle){ x, (float)top, w, (float)(y - top) }, Fade(c, held ? 0.8f : 0.45f));
+            ln_draw(n->lane, (Rectangle){ x, (float)top, w, (float)(y - top) }, Fade(c, held ? 0.8f : 0.45f));
             note_draw(n->lane, (Rectangle){ x, (float)top, w, (float)note_h }, c);
         }
 
         note_draw(n->lane, (Rectangle){ x, (float)y, w, (float)note_h }, c);
     }
+}
+
+static void bomb_draw(int64_t now)
+{
+    static const float dirs[8][2] = {
+        { 0.92f, 0.38f }, { 0.38f, 0.92f }, { -0.38f, 0.92f }, { -0.92f, 0.38f },
+        { -0.92f, -0.38f }, { -0.38f, -0.92f }, { 0.38f, -0.92f }, { 0.92f, -0.38f },
+    };
+    const struct el_game_skin *skin = el_game_skin_get();
+    float scale = skin->bomb_size / 100.0f;
+    double life = skin->bomb_time / 1000.0;
+
+    if (!chart || scale <= 0 || life <= 0)
+    {
+        return;
+    }
+
+    BeginBlendMode(BLEND_ADDITIVE);
+
+    for (int lane = 0; lane < EL_GAME_GUI_LANES; lane++)
+    {
+        int64_t frame = 0;
+        int judge = el_game_judge_lane_hit(lane, &frame);
+        double age = (double)(now - frame) / chart_rate;
+
+        if (!judge || age < 0 || age > life)
+        {
+            continue;
+        }
+
+        float t = (float)(age / life);
+        float fade = 1 - t;
+        float power = judge == EL_JUDGE_PGREAT ? 1.0f : judge == EL_JUDGE_GREAT ? 0.8f : 0.5f;
+        Color c = el_game_gui_judge_color(judge);
+        float w = (float)lane_width(lane);
+        float cx = lane_x(lane) + w / 2;
+        float cy = (float)skin->judge_y + 3;
+        float base = w * 0.55f * scale;
+
+        if (texture_ready(EL_GAME_SKIN_FILE_BOMB))
+        {
+            float size = base * (2.4f + t * 2.0f);
+
+            texture_draw(EL_GAME_SKIN_FILE_BOMB, (Rectangle){ cx - size / 2, cy - size / 2, size, size }, image_tint(Fade(c, fade * power)));
+            continue;
+        }
+
+        DrawRectangleGradientV((int)(cx - w / 2), (int)(cy - base * 3 * fade), (int)w, (int)(base * 3 * fade),
+                               Fade(c, 0), Fade(c, 0.35f * fade * power));
+        DrawCircleGradient((int)cx, (int)cy, base * (1 + t * 0.6f), Fade(WHITE, 0.55f * fade * fade * power), Fade(c, 0));
+
+        float r = base * (0.6f + t * 1.6f);
+
+        DrawRing((Vector2){ cx, cy }, r - 1 - 3 * scale * fade, r, 0, 360, 48, Fade(c, 0.9f * fade * power));
+
+        for (int k = 0; k < 8; k++)
+        {
+            const float *d = dirs[(k + lane * 3) % 8];
+            float d0 = base * (0.4f + t * 1.8f);
+            float d1 = d0 + base * 0.35f * fade;
+
+            DrawLineEx((Vector2){ cx + d[0] * d0, cy + d[1] * d0 }, (Vector2){ cx + d[0] * d1, cy + d[1] * d1 },
+                       2.0f * scale, Fade(c, fade * power));
+        }
+    }
+
+    EndBlendMode();
+}
+
+static Color gauge_color(int above)
+{
+    unsigned char rgb[3];
+
+    el_game_judge_gauge_color(el_game_judge_gauge(), above, rgb);
+
+    return (Color){ rgb[0], rgb[1], rgb[2], 255 };
+}
+
+static void led_digit(float x, float y, float w, float h, int digit, Color on)
+{
+    static const unsigned char map[10] = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F };
+    float t = w * 0.2f;
+    float half = h / 2;
+    Rectangle segs[7] = {
+        { x + t, y, w - 2 * t, t },
+        { x + w - t, y + t, t, half - 1.5f * t },
+        { x + w - t, y + half + t / 2, t, half - 1.5f * t },
+        { x + t, y + h - t, w - 2 * t, t },
+        { x, y + half + t / 2, t, half - 1.5f * t },
+        { x, y + t, t, half - 1.5f * t },
+        { x + t, y + half - t / 2, w - 2 * t, t },
+    };
+    int bits = digit >= 0 && digit <= 9 ? map[digit] : 0;
+
+    for (int i = 0; i < 7; i++)
+    {
+        if (bits >> i & 1)
+        {
+            DrawRectangleRec((Rectangle){ segs[i].x - 1, segs[i].y - 1, segs[i].width + 2, segs[i].height + 2 }, Fade(on, 0.25f));
+            DrawRectangleRec(segs[i], on);
+        }
+        else
+        {
+            DrawRectangleRec(segs[i], Fade(on, 0.08f));
+        }
+    }
+}
+
+static void led_number(int value, int digits, float x, float y, float w, float h, Color on)
+{
+    value = value < 0 ? 0 : value;
+
+    for (int i = digits - 1; i >= 0; i--)
+    {
+        int shown = value > 0 || i == digits - 1;
+
+        if (texture_ready(EL_GAME_SKIN_FILE_DIGITS))
+        {
+            if (shown)
+            {
+                digit_image(value % 10, (Rectangle){ x + i * w * 1.4f, y, w * 1.3f, h }, image_tint(on));
+            }
+
+            value /= 10;
+            continue;
+        }
+
+        led_digit(x + i * w * 1.4f, y, w, h, shown ? value % 10 : -1, on);
+        value /= 10;
+    }
+}
+
+static int cabinet(void)
+{
+    return el_game_skin_get()->hud_style == EL_GAME_SKIN_HUD_CABINET;
+}
+
+static int hud_top(void)
+{
+    const struct el_game_skin *skin = el_game_skin_get();
+
+    return skin->judge_y + 8 + skin->deck_height + 6;
+}
+
+static void text_outlined(const char *text, int x, int y, int size, Color c)
+{
+    int o = size / 14 + 1;
+
+    for (int dy = -o; dy <= o; dy += o)
+    {
+        for (int dx = -o; dx <= o; dx += o)
+        {
+            if (dx || dy)
+            {
+                el_game_gui_text(text, x + dx, y + dy, size, (Color){ 0, 0, 0, 220 });
+            }
+        }
+    }
+
+    el_game_gui_text(text, x, y, size, c);
+}
+
+static void hud_draw(void)
+{
+    const struct el_game_skin *skin = el_game_skin_get();
+    const struct el_game_judge_score *s = el_game_judge_score();
+    float l = (float)lanes_left() - 10;
+    float r = (float)lanes_right() + 10;
+    float y = (float)hud_top();
+    float h = 74;
+    float gx = l + 128;
+    float gw = r - 150 - gx;
+    int segments = GAUGE_SEGMENTS;
+    float segment = gw / segments;
+    int lit = (int)(s->gauge / 100.0 * segments + 0.5);
+    int clear = (int)(el_game_judge_gauge_border() / 100.0 * segments);
+    int ex = s->counts[EL_JUDGE_PGREAT] * 2 + s->counts[EL_JUDGE_GREAT];
+    Color score = { 255, 80, 60, 255 };
+    int panel = texture_ready(EL_GAME_SKIN_FILE_HUD);
+
+    if (panel)
+    {
+        texture_draw(EL_GAME_SKIN_FILE_HUD, (Rectangle){ l, y, r - l, h }, WHITE);
+    }
+    else
+    {
+        DrawRectangleGradientH((int)l, 0, 10, (int)(y + h), (Color){ 50, 52, 64, 255 }, (Color){ 150, 154, 172, 255 });
+        DrawRectangleGradientH((int)r - 10, 0, 10, (int)(y + h), (Color){ 150, 154, 172, 255 }, (Color){ 50, 52, 64, 255 });
+        DrawRectangle((int)l + 9, 0, 1, (int)y, Fade(WHITE, 0.4f));
+        DrawRectangle((int)r - 10, 0, 1, (int)y, Fade(WHITE, 0.4f));
+
+        DrawRectangle((int)l, (int)(y + h), (int)(r - l), HEIGHT - (int)(y + h), color_of(skin->background));
+        DrawRectangleGradientV((int)l, (int)y, (int)(r - l), (int)h, (Color){ 40, 42, 54, 255 }, (Color){ 10, 10, 16, 255 });
+        DrawRectangle((int)l, (int)y, (int)(r - l), 2, color_of(skin->accent));
+        DrawRectangleLinesEx((Rectangle){ l, y, r - l, h }, 1, (Color){ 90, 94, 112, 255 });
+    }
+
+    el_game_gui_text("SCORE", (int)l + 14, (int)y + 8, 12, GRAY);
+    led_number(ex, 5, l + 14, y + 26, 15, 30, score);
+
+    el_game_gui_text(el_game_judge_gauge_name(el_game_judge_gauge()), (int)gx, (int)y + 8, 12, GRAY);
+
+    if (!panel)
+    {
+        DrawRectangle((int)gx - 2, (int)y + 24, (int)gw + 4, 22, (Color){ 0, 0, 0, 200 });
+    }
+
+    for (int i = 0; i < segments; i++)
+    {
+        Color c = gauge_color(i >= clear);
+        Rectangle seg = { gx + i * segment, y + 26, segment - 1, 18 };
+
+        if (texture_ready(EL_GAME_SKIN_FILE_GAUGE))
+        {
+            texture_draw(EL_GAME_SKIN_FILE_GAUGE, seg, i < lit ? c : Fade(c, 0.12f));
+            continue;
+        }
+
+        DrawRectangle((int)seg.x, (int)seg.y, (int)seg.width, (int)seg.height, i < lit ? c : Fade(c, 0.12f));
+    }
+
+    led_number((int)(s->gauge + 0.5), 3, gx, y + 52, 8, 14, gauge_color(s->gauge >= el_game_judge_gauge_border()));
+    el_game_gui_text("%", (int)(gx + 3 * 8 * 1.4f + 2), (int)y + 52, 14, GRAY);
+
+    el_game_gui_text("COMBO", (int)(r - 136), (int)y + 8, 12, GRAY);
+    led_number(s->combo, 4, r - 136, y + 26, 15, 30, (Color){ 255, 210, 70, 255 });
 }
 
 static void judge_draw(int64_t now)
@@ -294,10 +771,53 @@ static void judge_draw(int64_t now)
         return;
     }
 
-    const char *text = s->combo ? TextFormat("%s %d", el_game_judge_name(s->last), s->combo) : el_game_judge_name(s->last);
     int center = (lanes_left() + lanes_right()) / 2;
 
-    el_game_gui_text(text, center - el_game_gui_text_width(text, size) / 2, y, size, el_game_gui_judge_color(s->last));
+    if (texture_ready(EL_GAME_SKIN_FILE_JUDGE) && s->last >= EL_JUDGE_PGREAT && s->last <= EL_JUDGE_POOR)
+    {
+        Texture2D t = textures[EL_GAME_SKIN_FILE_JUDGE];
+        float rh = t.height / 5.0f;
+        float jh = (float)size;
+        float jw = jh * t.width / rh;
+        int digits = texture_ready(EL_GAME_SKIN_FILE_DIGITS);
+        int combo = s->combo > 1 && s->last != EL_JUDGE_POOR && s->last != EL_JUDGE_BAD;
+        const char *ctext = TextFormat("%d", s->combo);
+        float cw = !combo ? 0 : digits ? digits_width(s->combo, jh) : (float)el_game_gui_text_width(ctext, size);
+        float gap = combo ? jh * 0.3f : 0;
+        float x = center - (jw + gap + cw) / 2;
+        int flash = s->last == EL_JUDGE_PGREAT && (now / (chart_rate / 30 + 1)) % 2;
+        Color tint = flash ? Fade(WHITE, 0.7f) : WHITE;
+
+        texture_part(EL_GAME_SKIN_FILE_JUDGE, (Rectangle){ 0, (s->last - EL_JUDGE_PGREAT) * rh, (float)t.width, rh },
+                     (Rectangle){ x, (float)y, jw, jh }, tint);
+
+        if (combo && digits)
+        {
+            digits_draw(s->combo, x + jw + gap, (float)y, jh, image_tint(el_game_gui_judge_color(s->last)));
+        }
+        else if (combo)
+        {
+            text_outlined(ctext, (int)(x + jw + gap), y, size, el_game_gui_judge_color(s->last));
+        }
+    }
+    else if (cabinet())
+    {
+        const char *word = el_game_judge_name(s->last);
+        const char *combo = TextFormat("%d", s->combo);
+
+        text_outlined(word, center - el_game_gui_text_width(word, size) / 2, y, size, el_game_gui_judge_color(s->last));
+
+        if (s->combo > 1)
+        {
+            text_outlined(combo, center - el_game_gui_text_width(combo, size + 12) / 2, y - size - 16, size + 12, RAYWHITE);
+        }
+    }
+    else
+    {
+        const char *text = s->combo ? TextFormat("%s %d", el_game_judge_name(s->last), s->combo) : el_game_judge_name(s->last);
+
+        el_game_gui_text(text, center - el_game_gui_text_width(text, size) / 2, y, size, el_game_gui_judge_color(s->last));
+    }
 
     if (skin->show_fast_slow && s->last != EL_JUDGE_POOR)
     {
@@ -307,15 +827,6 @@ static void judge_draw(int64_t now)
 
         el_game_gui_text(diff, center - el_game_gui_text_width(diff, 20) / 2, y + size + 6, 20, c);
     }
-}
-
-static Color gauge_color(int above)
-{
-    unsigned char rgb[3];
-
-    el_game_judge_gauge_color(el_game_judge_gauge(), above, rgb);
-
-    return (Color){ rgb[0], rgb[1], rgb[2], 255 };
 }
 
 static void gauge_draw(void)
@@ -330,6 +841,13 @@ static void gauge_draw(void)
     for (int i = 0; i < GAUGE_SEGMENTS; i++)
     {
         Color c = gauge_color(i >= clear);
+
+        if (texture_ready(EL_GAME_SKIN_FILE_GAUGE))
+        {
+            texture_draw(EL_GAME_SKIN_FILE_GAUGE, (Rectangle){ (float)(lanes_left() + i * segment), (float)y, (float)(segment - 2), GAUGE_H },
+                         i < lit ? c : Fade(c, 0.15f));
+            continue;
+        }
 
         DrawRectangle(lanes_left() + i * segment, y, segment - 2, GAUGE_H, i < lit ? c : Fade(c, 0.15f));
     }
@@ -348,13 +866,89 @@ static void score_draw(void)
     }
 
     el_game_gui_text(TextFormat("MAX COMBO %d", s->max_combo), x, 410, 22, RAYWHITE);
+
+    if (cabinet())
+    {
+        return;
+    }
+
     el_game_gui_text(TextFormat("EX SCORE  %d", ex), x, 438, 22, RAYWHITE);
     el_game_gui_text(TextFormat("%-9s %.1f %%", el_game_judge_gauge_name(el_game_judge_gauge()), s->gauge), x, 466, 22, gauge);
+}
+
+static Rectangle bga_area(void)
+{
+    int left_side = (lanes_left() + lanes_right()) / 2 >= WIDTH / 2;
+    float x0 = left_side ? 40.0f : (float)lanes_right() + 60;
+    float x1 = left_side ? (float)lanes_left() - 60 : WIDTH - 40.0f;
+    float size = x1 - x0 < 470 ? x1 - x0 : 470;
+
+    return (Rectangle){ x0 + (x1 - x0 - size) / 2, 112, size, size };
+}
+
+static int bga_shown(void)
+{
+    return chart && el_game_skin_get()->bga_show && el_game_bga_active() && bga_area().width > 120;
+}
+
+static void bga_draw(int64_t now)
+{
+    const struct el_game_skin *skin = el_game_skin_get();
+    const struct el_game_judge_score *s = el_game_judge_score();
+    Rectangle area = bga_area();
+    int poor = s->last == EL_JUDGE_POOR && now - s->last_frame < chart_rate / 2;
+
+    el_game_bga_draw(now, area, poor);
+
+    if (skin->bga_dim > 0)
+    {
+        DrawRectangleRec(area, (Color){ 0, 0, 0, (unsigned char)skin->bga_dim });
+    }
+
+    DrawRectangleLinesEx((Rectangle){ area.x - 1, area.y - 1, area.width + 2, area.height + 2 }, 1, Fade(WHITE, 0.2f));
+}
+
+static void info_bga_draw(int64_t now)
+{
+    const struct el_game_judge_score *s = el_game_judge_score();
+    Rectangle area = bga_area();
+    int x = (int)area.x;
+    int y = (int)(area.y + area.height + 16);
+
+    el_game_gui_text(chart->title, x, 40, 24, RAYWHITE);
+    el_game_gui_text(chart->artist, x, 72, 18, GRAY);
+    bga_draw(now);
+
+    for (int j = EL_JUDGE_PGREAT; j < EL_JUDGE_COUNT; j++)
+    {
+        el_game_gui_text(TextFormat("%s %d", el_game_judge_name(j), s->counts[j]), x + (j - 1) * (int)(area.width / 5), y, 16,
+                         el_game_gui_judge_color(j));
+    }
+
+    if (!cabinet())
+    {
+        int ex = s->counts[EL_JUDGE_PGREAT] * 2 + s->counts[EL_JUDGE_GREAT];
+
+        el_game_gui_text(TextFormat("EX %d   MAX COMBO %d   %s %.1f %%", ex, s->max_combo, el_game_judge_gauge_name(el_game_judge_gauge()), s->gauge),
+                         x, y + 26, 16, LIGHTGRAY);
+    }
 }
 
 static void info_draw(int64_t now)
 {
     int x = info_x();
+
+    if (bga_shown())
+    {
+        info_bga_draw(now);
+
+        if (show_fps)
+        {
+            DrawFPS(x, 8);
+        }
+
+        return;
+    }
 
     el_game_gui_text("elainable-bms", x, 40, 40, RAYWHITE);
 
@@ -486,7 +1080,7 @@ void el_game_gui_skin_apply(void)
 
         Image image;
 
-        if (i == EL_GAME_SKIN_FILE_FONT || !path[0])
+        if (i == EL_GAME_SKIN_FILE_FONT || el_game_skin_file_is_sound(i) || !path[0])
         {
             continue;
         }
@@ -512,6 +1106,7 @@ void el_game_gui_skin_apply(void)
         if (textures[i].id)
         {
             GenTextureMipmaps(&textures[i]);
+            SetTextureWrap(textures[i], TEXTURE_WRAP_CLAMP);
             texture_filter(i);
         }
         else
@@ -523,6 +1118,7 @@ void el_game_gui_skin_apply(void)
     font_load(el_game_skin_file_ok(EL_GAME_SKIN_FILE_FONT, skin->files[EL_GAME_SKIN_FILE_FONT])
                   ? skin->files[EL_GAME_SKIN_FILE_FONT]
                   : system_font());
+    el_game_sfx_apply();
 }
 
 static float view_scale(void)
@@ -676,7 +1272,18 @@ int el_game_gui_frame(int64_t now)
 
     lanes_draw();
     notes_draw(now);
-    gauge_draw();
+    cover_draw();
+    bomb_draw(now);
+
+    if (cabinet())
+    {
+        hud_draw();
+    }
+    else
+    {
+        gauge_draw();
+    }
+
     judge_draw(now);
     info_draw(now);
     el_game_gui_end();

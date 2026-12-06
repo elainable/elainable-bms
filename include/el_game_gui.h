@@ -33,6 +33,7 @@ void    el_game_gui_text(const char *text, int x, int y, int size, Color color);
 int     el_game_gui_text_width(const char *text, int size);
 Vector2 el_game_gui_mouse(void);
 Color   el_game_gui_judge_color(int judge);
+int     el_game_gui_skin_image(int file, Rectangle dst, Color tint);
 void    el_game_gui_clip(Rectangle r);
 void    el_game_gui_unclip(void);
 int     el_game_gui_speed_get(void);

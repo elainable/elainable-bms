@@ -32,6 +32,39 @@ static Color rank_color(const char *rank)
     return LIGHTGRAY;
 }
 
+int el_game_result_lamp(const struct el_game_result *r)
+{
+    static const int lamps[EL_GAME_GAUGE_COUNT] = {
+        EL_GAME_LAMP_ASSIST, EL_GAME_LAMP_EASY, EL_GAME_LAMP_CLEAR, EL_GAME_LAMP_HARD, EL_GAME_LAMP_EX_HARD, EL_GAME_LAMP_HAZARD,
+    };
+
+    if (!r->clear)
+    {
+        return EL_GAME_LAMP_FAILED;
+    }
+
+    if (r->full_combo)
+    {
+        return EL_GAME_LAMP_FULL_COMBO;
+    }
+
+    return r->gauge_type >= 0 && r->gauge_type < EL_GAME_GAUGE_COUNT ? lamps[r->gauge_type] : EL_GAME_LAMP_CLEAR;
+}
+
+void el_game_result_record(struct el_game_result *r, const char *file)
+{
+    struct el_game_record play = {
+        .hash = el_game_record_hash(file),
+        .ex = r->ex,
+        .max_ex = r->notes * 2,
+        .lamp = r->lamp,
+        .max_combo = r->max_combo,
+        .misses = r->counts[EL_JUDGE_BAD] + r->counts[EL_JUDGE_POOR],
+    };
+
+    r->recorded = !el_game_record_submit(&play, &r->news);
+}
+
 void el_game_result_make(struct el_game_result *out, const char *title, const char *artist, int notes)
 {
     const struct el_game_judge_score *s = el_game_judge_score();
@@ -50,6 +83,7 @@ void el_game_result_make(struct el_game_result *out, const char *title, const ch
     out->clear = el_game_judge_clear();
     out->gauge_type = el_game_judge_gauge();
     out->full_combo = notes > 0 && !s->counts[EL_JUDGE_BAD] && !s->counts[EL_JUDGE_POOR];
+    out->lamp = el_game_result_lamp(out);
 }
 
 const char *el_game_result_rank(const struct el_game_result *result)
@@ -109,6 +143,51 @@ static Color lamp_color(const struct el_game_result *r)
     return r->gauge_type == EL_GAME_GAUGE_NORMAL ? GOLD : (Color){ rgb[0], rgb[1], rgb[2], 255 };
 }
 
+static void badge(const char *text, int x, int y, Color c)
+{
+    int w = el_game_gui_text_width(text, 16) + 20;
+
+    DrawRectangleRounded((Rectangle){ (float)x, (float)y, (float)w, 24 }, 1.0f, 8, Fade(c, 0.22f));
+    el_game_gui_text(text, x + 10, y + 4, 16, c);
+}
+
+static void record_draw(const struct el_game_result *r)
+{
+    const struct el_game_record_news *n = &r->news;
+    int misses = r->counts[EL_JUDGE_BAD] + r->counts[EL_JUDGE_POOR];
+    Color gold = { 255, 210, 90, 255 };
+    int ex_x = LEFT_X + el_game_gui_text_width(TextFormat("EX SCORE  %d / %d", r->ex, r->notes * 2), 26) + 16;
+    int miss_x = LEFT_X + el_game_gui_text_width(TextFormat("MISS COUNT  %d", misses), 26) + 16;
+
+    if (!r->recorded)
+    {
+        return;
+    }
+
+    if (n->new_ex)
+    {
+        badge(n->played_before ? TextFormat("NEW RECORD  +%d", r->ex - n->old_ex) : "NEW RECORD", ex_x, 422, gold);
+    }
+    else if (n->played_before)
+    {
+        el_game_gui_text(TextFormat("best %d  (%+d)", n->old_ex, r->ex - n->old_ex), ex_x, 426, 18, GRAY);
+    }
+
+    if (n->new_lamp && n->played_before && n->old_lamp > EL_GAME_LAMP_NONE)
+    {
+        badge(TextFormat("NEW  was %s", el_game_record_lamp_name(n->old_lamp)), LEFT_X + 300, 350, gold);
+    }
+
+    if (n->played_before && n->new_misses && misses < n->old_misses)
+    {
+        badge(TextFormat("BEST  -%d", n->old_misses - misses), miss_x, 548, gold);
+    }
+    else if (n->played_before)
+    {
+        el_game_gui_text(TextFormat("best %d", n->old_misses), miss_x, 552, 18, GRAY);
+    }
+}
+
 static void result_draw(const struct el_game_result *r)
 {
     const char *rank = el_game_result_rank(r);
@@ -132,6 +211,8 @@ static void result_draw(const struct el_game_result *r)
     el_game_gui_text(TextFormat("EX SCORE  %d / %d", r->ex, max), LEFT_X, 420, 26, RAYWHITE);
     el_game_gui_text(TextFormat("%.2f %%", percent), LEFT_X, 456, 26, LIGHTGRAY);
     el_game_gui_text(TextFormat("MAX COMBO  %d / %d", r->max_combo, r->notes), LEFT_X, 510, 26, RAYWHITE);
+    el_game_gui_text(TextFormat("MISS COUNT  %d", r->counts[EL_JUDGE_BAD] + r->counts[EL_JUDGE_POOR]), LEFT_X, 546, 26, RAYWHITE);
+    record_draw(r);
 
     for (int j = EL_JUDGE_PGREAT; j < EL_JUDGE_COUNT; j++)
     {

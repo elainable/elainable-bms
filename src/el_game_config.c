@@ -6,6 +6,7 @@
 #include "el_debug.h"
 #include "el_game_gui.h"
 #include "el_game_judge.h"
+#include "el_game_select.h"
 #include "el_game_skin.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -159,6 +160,20 @@ static void config_set(struct el_game_config *config, const char *key, const cha
     {
         config->fullscreen = atoi(value) != 0;
     }
+    else if (!strcmp(key, "sort"))
+    {
+        for (int i = 0; i < EL_GAME_SORT_COUNT; i++)
+        {
+            if (!strcmp(value, el_game_select_sort_key(i)))
+            {
+                config->sort = i;
+            }
+        }
+    }
+    else if (!strcmp(key, "sort.reverse"))
+    {
+        config->sort_reverse = atoi(value) != 0;
+    }
     else if (!strcmp(key, "gauge"))
     {
         for (int i = 0; i < EL_GAME_GAUGE_COUNT; i++)
@@ -274,6 +289,8 @@ int el_game_config_save(const struct el_game_config *config)
     fprintf(f, "fullscreen = %d\n", config->fullscreen);
     fprintf(f, "audio = %s\n", config->exclusive ? "exclusive" : "shared");
     fprintf(f, "gauge = %s\n", el_game_judge_gauge_key(config->gauge));
+    fprintf(f, "sort = %s\n", el_game_select_sort_key(config->sort));
+    fprintf(f, "sort.reverse = %d\n", config->sort_reverse);
     fprintf(f, "fps = %s\n", fps_names[config->fps]);
     fprintf(f, "scaling = %s\n", config->sharp ? "sharp" : "smooth");
     fprintf(f, "show_fps = %d\n", config->show_fps);

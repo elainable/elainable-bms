@@ -52,6 +52,7 @@ int         el_game_judge_held(size_t index);
 const char  *el_game_judge_name(int judge);
 int         el_game_judge_clear(void);
 int         el_game_judge_failed(void);
+int         el_game_judge_lane_hit(int lane, int64_t *frame);
 void        el_game_judge_gauge_type(int type);
 int         el_game_judge_gauge(void);
 double      el_game_judge_gauge_border(void);

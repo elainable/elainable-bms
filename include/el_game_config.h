@@ -23,6 +23,8 @@ struct el_game_config {
     int     fullscreen;
     int     exclusive;
     int     gauge;
+    int     sort;
+    int     sort_reverse;
     int     fps;
     int     sharp;
     int     show_fps;
