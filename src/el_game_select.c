@@ -19,7 +19,10 @@
 
 static el_bms_headers songs;
 static size_t selected;
-static const char *song_dir;
+static el_bms_headers finished;
+static const char (*folders)[512];
+static int folder_count;
+static int folder_next_index;
 
 static int song_cmp(const void *a, const void *b)
 {
@@ -30,12 +33,36 @@ static int song_cmp(const void *a, const void *b)
     return c ? c : x->level - y->level;
 }
 
+static void folder_next(void)
+{
+    while (folder_next_index < folder_count && el_bms_library_done())
+    {
+        struct el_bms_header h;
+
+        for (size_t i = 0; !el_bms_library_get(i, &h); i++)
+        {
+            el_lib_vec_push(&finished, h);
+        }
+
+        el_bms_library_free();
+        el_bms_library_start(folders[folder_next_index++]);
+    }
+}
+
+static int scan_done(void)
+{
+    return folder_count == 0 || (folder_next_index >= folder_count && el_bms_library_done());
+}
+
 static void songs_sync(void)
 {
-    size_t count = el_bms_library_count();
+    size_t count;
     char path[sizeof(songs.ptr->path)] = "";
 
-    if (count == songs.len)
+    folder_next();
+    count = el_bms_library_count();
+
+    if (finished.len + count == songs.len)
     {
         return;
     }
@@ -46,6 +73,11 @@ static void songs_sync(void)
     }
 
     el_lib_vec_clear(&songs);
+
+    for (size_t i = 0; i < finished.len; i++)
+    {
+        el_lib_vec_push(&songs, finished.ptr[i]);
+    }
 
     for (size_t i = 0; i < count; i++)
     {
@@ -143,7 +175,7 @@ static void screen_draw(void)
 {
     DrawText("SELECT MUSIC", INFO_X, 32, 40, RAYWHITE);
 
-    const char *status = el_bms_library_done()
+    const char *status = scan_done()
         ? TextFormat("%zu charts", songs.len)
         : TextFormat("scanning... %zu charts", songs.len);
 
@@ -154,25 +186,34 @@ static void screen_draw(void)
         list_draw();
         info_draw();
     }
-    else if (el_bms_library_done())
+    else if (scan_done())
     {
-        DrawText(TextFormat("no charts in %s", song_dir), INFO_X, 180, 24, RED);
+        DrawText("no charts in the music folders (F1 > MUSIC FOLDERS)", INFO_X, 180, 24, RED);
     }
 
-    DrawText("UP/DOWN select   ENTER play   ESC quit   F11 fullscreen", INFO_X, 680, 18, GRAY);
+    DrawText("UP/DOWN select   ENTER play   F1 settings   ESC quit   F11 fullscreen", INFO_X, 680, 18, GRAY);
 }
 
-void el_game_select_init(const char *dir)
+void el_game_select_init(const char (*list)[512], int count)
 {
-    song_dir = dir;
+    folders = list;
+    folder_count = count;
+    folder_next_index = 0;
     selected = 0;
-    el_bms_library_start(dir);
+    el_lib_vec_clear(&finished);
+    el_lib_vec_clear(&songs);
+
+    if (folder_count > 0)
+    {
+        el_bms_library_start(folders[folder_next_index++]);
+    }
 }
 
 void el_game_select_free(void)
 {
     el_bms_library_free();
     el_lib_vec_free(&songs);
+    el_lib_vec_free(&finished);
 }
 
 int el_game_select_frame(char *out, size_t size)
@@ -190,6 +231,7 @@ int el_game_select_frame(char *out, size_t size)
     }
 
     int enter = songs.len && IsKeyPressed(KEY_ENTER);
+    int settings = IsKeyPressed(KEY_F1);
     int state = el_game_gui_begin();
 
     if (state == EL_GAME_GUI_QUIT)
@@ -199,6 +241,11 @@ int el_game_select_frame(char *out, size_t size)
 
     screen_draw();
     el_game_gui_end();
+
+    if (settings)
+    {
+        return EL_GAME_SELECT_SETTINGS;
+    }
 
     if (enter)
     {

@@ -6,10 +6,13 @@
 #include "el_linux.h"
 #include "el_audio.h"
 #include "el_bms.h"
+#include "el_game_config.h"
 #include "el_game_gui.h"
 #include "el_game_keymap.h"
 #include "el_game_play.h"
+#include "el_game_result.h"
 #include "el_game_select.h"
+#include "el_game_settings.h"
 #include "el_game_sound.h"
 #include "el_sound.h"
 #include <signal.h>
@@ -28,14 +31,27 @@ static void on_signal(int sig)
     stop = 1;
 }
 
+static struct el_game_config config;
+
 static void on_key(const struct el_input_data *data, void *user)
 {
     (void)user;
 
-    int lane = el_game_keymap_lane(data->code);
+    if (el_game_settings_capture(data->code, data->pressed))
+    {
+        return;
+    }
 
-    el_game_gui_lane(lane, data->pressed);
-    el_game_play_key(lane, data->pressed, data->time_us);
+    int lane = el_game_keymap_lane(data->code);
+    int pressed = el_game_keymap_hold(data->code, data->pressed);
+
+    if (lane < 0 || pressed < 0)
+    {
+        return;
+    }
+
+    el_game_gui_lane(lane, pressed);
+    el_game_play_key(lane, pressed, data->time_us);
 }
 
 static void session_env(void)
@@ -49,14 +65,29 @@ static void session_env(void)
     setenv("DBUS_SESSION_BUS_ADDRESS", value, 1);
 }
 
+static int result_show(const struct el_game_result *result)
+{
+    int state = EL_GAME_GUI_CONTINUE;
+
+    while (!stop && state == EL_GAME_GUI_CONTINUE)
+    {
+        state = el_game_result_frame(result);
+    }
+
+    return stop || state == EL_GAME_GUI_QUIT ? EL_GAME_GUI_QUIT : EL_GAME_GUI_BACK;
+}
+
 static int play_song(const char *file, int offset_ms, int64_t delay)
 {
     struct el_bms_header header;
+    struct el_game_result result;
     int state = EL_GAME_GUI_CONTINUE;
+    int finished = 0;
 
     if (el_bms_header_read(file, &header))
     {
         header.title[0] = '\0';
+        header.artist[0] = '\0';
     }
 
     int failed = el_game_play_load_start(file, RATE);
@@ -88,6 +119,7 @@ static int play_song(const char *file, int offset_ms, int64_t delay)
 
             if (el_game_play_finished(now))
             {
+                finished = 1;
                 break;
             }
         }
@@ -95,16 +127,40 @@ static int play_song(const char *file, int offset_ms, int64_t delay)
         el_game_gui_chart(NULL, RATE);
     }
 
+    if (finished)
+    {
+        el_game_result_make(&result, header.title, header.artist, (int)el_game_play_chart()->notes.len);
+    }
+
     el_game_play_free();
+
+    if (finished && !stop && state == EL_GAME_GUI_CONTINUE)
+    {
+        return result_show(&result);
+    }
 
     return stop || state == EL_GAME_GUI_QUIT ? EL_GAME_GUI_QUIT : EL_GAME_GUI_BACK;
 }
 
-static void select_loop(const char *dir, int offset_ms, int64_t delay)
+static int settings_show(void)
+{
+    int state = EL_GAME_GUI_CONTINUE;
+
+    el_game_settings_open(&config);
+
+    while (!stop && state == EL_GAME_GUI_CONTINUE)
+    {
+        state = el_game_settings_frame();
+    }
+
+    return stop || state == EL_GAME_GUI_QUIT ? EL_GAME_GUI_QUIT : EL_GAME_GUI_BACK;
+}
+
+static void select_loop(int64_t delay)
 {
     char path[512];
 
-    el_game_select_init(dir);
+    el_game_select_init((const char (*)[512])config.folders, config.folder_count);
 
     while (!stop)
     {
@@ -115,7 +171,26 @@ static void select_loop(const char *dir, int offset_ms, int64_t delay)
             break;
         }
 
-        if (state == EL_GAME_SELECT_PLAY && play_song(path, offset_ms, delay) == EL_GAME_GUI_QUIT)
+        if (state == EL_GAME_SELECT_SETTINGS)
+        {
+            char before[sizeof(config.folders)];
+            int before_count = config.folder_count;
+
+            memcpy(before, config.folders, sizeof(before));
+
+            if (settings_show() == EL_GAME_GUI_QUIT)
+            {
+                break;
+            }
+
+            if (before_count != config.folder_count || memcmp(before, config.folders, sizeof(before)))
+            {
+                el_game_select_free();
+                el_game_select_init((const char (*)[512])config.folders, config.folder_count);
+            }
+        }
+
+        if (state == EL_GAME_SELECT_PLAY && play_song(path, config.offset_ms, delay) == EL_GAME_GUI_QUIT)
         {
             break;
         }
@@ -128,40 +203,41 @@ int main(int argc, char **argv)
 {
     printf("ELAINABLE BMS\n");
 
+    el_game_config_load(&config);
+
     const char *file = NULL;
-    const char *songs = "tests/assets";
-    int alsa_setup = 1;
-    int fullscreen = 0;
-    int offset_ms = 0;
 
     for (int i = 1; i < argc; i++)
     {
         if (!strcmp(argv[i], "--alsa-setup"))
         {
-            alsa_setup = 1;
+            config.exclusive = 1;
         }
         else if (!strcmp(argv[i], "--shared"))
         {
-            alsa_setup = 0;
+            config.exclusive = 0;
         }
 
         else if (!strcmp(argv[i], "--fullscreen"))
         {
-            fullscreen = 1;
+            config.fullscreen = 1;
         }
         else if (!strncmp(argv[i], "--offset=", 9))
         {
-            offset_ms = atoi(argv[i] + 9);
+            config.offset_ms = atoi(argv[i] + 9);
         }
         else if (!strncmp(argv[i], "--songs=", 8))
         {
-            songs = argv[i] + 8;
+            config.folder_count = 0;
+            el_game_config_folder_add(&config, argv[i] + 8);
         }
         else if (argv[i][0])
         {
             file = argv[i];
         }
     }
+
+    el_game_config_apply(&config);
 
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
@@ -188,13 +264,13 @@ int main(int argc, char **argv)
 
     el_game_gui_init();
 
-    if (fullscreen)
+    if (config.fullscreen)
     {
         el_game_gui_fullscreen();
     }
 
     struct el_sound_chunk chunk = { .rate = RATE, .channels = 2, .period = 128, .periods = 3 };
-    int failed = alsa_setup && el_linux_sound_alsa_setup();
+    int failed = config.exclusive && el_linux_sound_alsa_setup();
 
     if (failed)
     {
@@ -213,11 +289,11 @@ int main(int argc, char **argv)
 
         if (file)
         {
-            play_song(file, offset_ms, delay);
+            play_song(file, config.offset_ms, delay);
         }
         else
         {
-            select_loop(songs, offset_ms, delay);
+            select_loop(delay);
         }
     }
 

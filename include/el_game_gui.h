@@ -18,11 +18,15 @@ struct el_bms;
 void    el_game_gui_init(void);
 void    el_game_gui_free(void);
 void    el_game_gui_fullscreen(void);
+int     el_game_gui_is_fullscreen(void);
 void    el_game_gui_chart(const struct el_bms *bms, int rate);
 int     el_game_gui_begin(void);
 void    el_game_gui_end(void);
 int     el_game_gui_frame(int64_t now);
 int     el_game_gui_loading(float progress, const char *title);
 void    el_game_gui_lane(int lane, int pressed);
+void    el_game_gui_speed(int speed);
+void    el_game_gui_display(int fps, int sharp, int fps_shown);
+int     el_game_gui_speed_get(void);
 
 #endif

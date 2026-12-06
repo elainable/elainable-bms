@@ -1,0 +1,25 @@
+// made by Claude
+
+#ifndef EL_GAME_RESULT_H
+#define EL_GAME_RESULT_H
+
+#include "el_game_judge.h"
+
+struct el_game_result {
+    char    title[256];
+    char    artist[256];
+    int     counts[EL_JUDGE_COUNT];
+    int     notes;
+    int     max_combo;
+    int     fast;
+    int     slow;
+    int     ex;
+    int     clear;
+    double  gauge;
+};
+
+void        el_game_result_make(struct el_game_result *out, const char *title, const char *artist, int notes);
+const char  *el_game_result_rank(const struct el_game_result *result);
+int         el_game_result_frame(const struct el_game_result *result);
+
+#endif

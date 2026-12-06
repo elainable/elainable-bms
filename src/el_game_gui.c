@@ -3,6 +3,7 @@
 #include "el_game_gui.h"
 #include "el_lib_async.h"
 #include "el_bms.h"
+#include "el_game_config.h"
 #include "el_game_judge.h"
 #include <raylib.h>
 
@@ -14,8 +15,17 @@
 #define LANES_X 80
 #define NOTE_HEIGHT 12
 #define SCROLL_SPEED 800
+#define GAUGE_Y (HEIGHT - 50)
+#define GAUGE_H 18
+#define GAUGE_SEGMENTS 50
 
 static el_lib_async_atomic lane_down[EL_GAME_GUI_LANES];
+static int scroll_speed = SCROLL_SPEED;
+static int show_fps;
+static int display_fps = EL_GAME_FPS_MONITOR;
+static int display_sharp;
+
+static void display_apply(void);
 static RenderTexture2D target;
 static const struct el_bms *chart;
 static int chart_rate;
@@ -80,7 +90,7 @@ static int note_y(int64_t frame, int64_t now)
 {
     double sec = (double)(frame - now) / chart_rate;
 
-    return JUDGE_Y - (int)(sec * SCROLL_SPEED) - NOTE_HEIGHT;
+    return JUDGE_Y - (int)(sec * scroll_speed) - NOTE_HEIGHT;
 }
 
 static void notes_draw(int64_t now)
@@ -177,10 +187,27 @@ static void judge_draw(int64_t now)
     }
 }
 
+static void gauge_draw(void)
+{
+    const struct el_game_judge_score *s = el_game_judge_score();
+    int width = lane_x(EL_GAME_GUI_LANES) - LANES_X;
+    int segment = width / GAUGE_SEGMENTS;
+    int lit = (int)(s->gauge / 100.0 * GAUGE_SEGMENTS + 0.5);
+    int clear = (int)(EL_GAME_JUDGE_GAUGE_CLEAR / 100.0 * GAUGE_SEGMENTS);
+
+    for (int i = 0; i < GAUGE_SEGMENTS; i++)
+    {
+        Color c = i < clear ? SKYBLUE : RED;
+
+        DrawRectangle(LANES_X + i * segment, GAUGE_Y, segment - 2, GAUGE_H, i < lit ? c : Fade(c, 0.15f));
+    }
+}
+
 static void score_draw(void)
 {
     const struct el_game_judge_score *s = el_game_judge_score();
     int ex = s->counts[EL_JUDGE_PGREAT] * 2 + s->counts[EL_JUDGE_GREAT];
+    Color gauge = s->gauge >= EL_GAME_JUDGE_GAUGE_CLEAR ? RED : SKYBLUE;
 
     for (int j = EL_JUDGE_PGREAT; j < EL_JUDGE_COUNT; j++)
     {
@@ -189,12 +216,16 @@ static void score_draw(void)
 
     DrawText(TextFormat("MAX COMBO %d", s->max_combo), 700, 410, 22, RAYWHITE);
     DrawText(TextFormat("EX SCORE  %d", ex), 700, 438, 22, RAYWHITE);
+    DrawText(TextFormat("GROOVE    %.1f %%", s->gauge), 700, 466, 22, gauge);
 }
 
 static void info_draw(int64_t now)
 {
     DrawText("elainable-bms", 700, 40, 40, RAYWHITE);
-    DrawFPS(700, 100);
+    if (show_fps)
+    {
+        DrawFPS(700, 100);
+    }
 
     if (!chart)
     {
@@ -223,9 +254,8 @@ void el_game_gui_init(void)
     SetConfigFlags(FLAG_WINDOW_RESIZABLE);
     InitWindow(WIDTH, HEIGHT, "elainable-bms");
     SetExitKey(KEY_NULL);
-    SetTargetFPS(GetMonitorRefreshRate(GetCurrentMonitor()));
     target = LoadRenderTexture(WIDTH, HEIGHT);
-    SetTextureFilter(target.texture, TEXTURE_FILTER_BILINEAR);
+    display_apply();
 }
 
 void el_game_gui_free(void)
@@ -237,6 +267,11 @@ void el_game_gui_free(void)
 void el_game_gui_fullscreen(void)
 {
     ToggleBorderlessWindowed();
+}
+
+int el_game_gui_is_fullscreen(void)
+{
+    return IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE);
 }
 
 void el_game_gui_chart(const struct el_bms *bms, int rate)
@@ -320,11 +355,52 @@ int el_game_gui_frame(int64_t now)
 
     lanes_draw();
     notes_draw(now);
+    gauge_draw();
     judge_draw(now);
     info_draw(now);
     el_game_gui_end();
 
     return state;
+}
+
+static void display_apply(void)
+{
+    static const int limits[EL_GAME_FPS_COUNT] = { 0, 0, 120, 144, 240, 0 };
+
+    if (!IsWindowReady())
+    {
+        return;
+    }
+
+    SetTextureFilter(target.texture, display_sharp ? TEXTURE_FILTER_POINT : TEXTURE_FILTER_BILINEAR);
+
+    if (display_fps == EL_GAME_FPS_VSYNC)
+    {
+        SetWindowState(FLAG_VSYNC_HINT);
+        SetTargetFPS(0);
+        return;
+    }
+
+    ClearWindowState(FLAG_VSYNC_HINT);
+    SetTargetFPS(display_fps == EL_GAME_FPS_MONITOR ? GetMonitorRefreshRate(GetCurrentMonitor()) : limits[display_fps]);
+}
+
+void el_game_gui_display(int fps, int sharp, int fps_shown)
+{
+    display_fps = fps >= 0 && fps < EL_GAME_FPS_COUNT ? fps : EL_GAME_FPS_MONITOR;
+    display_sharp = sharp;
+    show_fps = fps_shown;
+    display_apply();
+}
+
+void el_game_gui_speed(int speed)
+{
+    scroll_speed = speed > 0 ? speed : SCROLL_SPEED;
+}
+
+int el_game_gui_speed_get(void)
+{
+    return scroll_speed;
 }
 
 void el_game_gui_lane(int lane, int pressed)
